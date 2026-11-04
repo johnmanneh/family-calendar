@@ -311,7 +311,7 @@ export default function TaskFormScreen({ route, navigation }) {
                 {REMIND_OPTIONS.map(o => (
                   <TouchableOpacity
                     key={String(o.value)}
-                    style={[styles.segment, { flexGrow: 0, paddingHorizontal: 10 }, remind === o.value && styles.segmentActive]}
+                    style={[styles.segment, { flex: 0, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 12 }, remind === o.value && styles.segmentActive]}
                     onPress={() => setRemind(o.value)}
                   >
                     <Text style={[styles.segmentText, remind === o.value && styles.segmentTextActive]}>
