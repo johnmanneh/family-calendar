@@ -385,7 +385,8 @@
     "added_other": "{{count}} Termine eingetragen.",
     "skipped_one": "{{count}} war schon vorhanden.",
     "skipped_other": "{{count}} waren schon vorhanden.",
-    "scan_for": "Plan für {{name}} scannen"
+    "scan_for": "Plan für {{name}} scannen",
+    "already_there": "Schon im Kalender"
   },
   "pickup_people": {
     "title": "Vertrauenspersonen",

@@ -74,7 +74,7 @@ const ScanModal = ({ open, onClose, ownerId: initialOwner }) => {
       form.append("tz", tz);
       if (ownerId) form.append("owner_id", String(ownerId));
       const r = await API.post("/scan", form, { timeout: 90000 });
-      const evs = (r.data.events || []).map((x, i) => ({ ...x, key: i, on: true }));
+      const evs = (r.data.events || []).map((x, i) => ({ ...x, key: i, on: !x.exists }));   // already in the calendar → unticked
       if (!evs.length) { setError("No dates found on this photo. Try a sharper, straight photo."); setStage("pick"); return; }
       setItems(evs);
       setStage("review");
@@ -176,6 +176,7 @@ const ScanModal = ({ open, onClose, ownerId: initialOwner }) => {
                     <input className="scan-title" value={it.title} maxLength={120} onChange={e => upd(it.key, { title: e.target.value })} />
                     <span className="scan-when">{fmt(it)}</span>
                     {it.notes && <span className="scan-notes">{it.notes}</span>}
+                    {it.exists && <span className="scan-small">Already in the calendar</span>}
                     {it.ambiguous && <span className="scan-warn">Please check this date</span>}
                   </div>
                 </div>

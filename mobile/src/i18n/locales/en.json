@@ -384,7 +384,8 @@
     "added_other": "{{count}} events added.",
     "skipped_one": "{{count}} was already there.",
     "skipped_other": "{{count}} were already there.",
-    "scan_for": "Scan schedule for {{name}}"
+    "scan_for": "Scan schedule for {{name}}",
+    "already_there": "Already in the calendar"
   },
   "pickup_people": {
     "title": "Trusted people",

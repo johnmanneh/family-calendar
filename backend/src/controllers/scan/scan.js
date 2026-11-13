@@ -148,6 +148,47 @@ async function readWithGroq(imageB64, mediaType, today, tz) {
   try { return JSON.parse(json); } catch { const e = new Error('unreadable'); e.status = 422; throw e; }
 }
 
+// ── Already in the calendar? ─────────────────────────────────────────────
+// A re-scan of the same sheet (or the next month's sheet that overlaps) must
+// only add what's missing. The AI words titles differently each time
+// ("Sport" vs "Sport Gruppe Fuchs"), so we match on the time slot, not the
+// exact title:
+//   • timed entry  → same calendar, same start AND same end (scan slots are
+//                    fixed: Vormittag 08:00–11:45, Nachmittag 13:30–15:30),
+//                    or same start with a similar title
+//   • all-day entry → same calendar, same first day, similar title
+const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const similar = (a, b) => { a = norm(a); b = norm(b); return !!a && !!b && (a === b || a.includes(b) || b.includes(a)); };
+
+async function markExisting(db, owner, items) {
+  if (!items.length) return items.map(() => false);
+  const days = items.map(it => String(it.start_date).slice(0, 10)).sort();
+  const from = days[0], to = days[days.length - 1];
+  const rows = (await db.query(
+    `SELECT title, start_date, end_date, is_all_day FROM events
+     WHERE COALESCE(owner_id, created_by) = $1
+       AND COALESCE(status, 'confirmed') <> 'cancelled'
+       AND start_date >= $2::timestamp - interval '1 day'
+       AND start_date <  $3::timestamp + interval '2 days'`,
+    [owner, from, to]
+  )).rows;
+  const iso = d => (d instanceof Date ? d : new Date(d)).toISOString();
+  const day = d => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
+  const seen = [];                       // also skip the same slot twice in one sheet
+  return items.map(it => {
+    const key = it.all_day ? `d|${it.start_date.slice(0, 10)}|${norm(it.title)}` : `t|${iso(it.start_date)}|${iso(it.end_date)}`;
+    if (seen.includes(key)) return true;
+    seen.push(key);
+    return rows.some(r => {
+      if (it.all_day) return r.is_all_day && day(r.start_date) === String(it.start_date).slice(0, 10) && similar(r.title, it.title);
+      if (r.is_all_day) return false;
+      const sameStart = iso(r.start_date) === iso(it.start_date);
+      const sameEnd = r.end_date && iso(r.end_date) === iso(it.end_date);
+      return sameStart && (sameEnd || similar(r.title, it.title));
+    });
+  });
+}
+
 async function targetOwner(req) {
   const actor = Number(req.user.id);
   const owner = req.body.owner_id ? Number(req.body.owner_id) : actor;
@@ -167,6 +208,10 @@ const extract = [receive, async (req, res) => {
       .slice(0, MAX_EVENTS).map(e => clean(e, tz)).filter(Boolean)
       .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
 
+    // Mark what's already in this calendar, so a re-scan only adds what's missing
+    const exists = await markExisting(pool, owner, events).catch(() => events.map(() => false));
+    events.forEach((e, i) => { e.exists = exists[i]; });
+
     return successResponse(res, 200, 'Schedule read', { owner_id: owner, events });
   } catch (err) {
     if (err.status === 503) return errorResponse(res, 503, "Scanning isn't set up yet");
@@ -177,6 +222,26 @@ const extract = [receive, async (req, res) => {
     return errorResponse(res, 500, 'Server error');
   }
 }];
+
+// POST /api/scan/check { owner_id?, events } → which are already there
+// (the review screen calls this when you switch whose calendar it goes to)
+const checkExisting = async (req, res) => {
+  try {
+    const owner = await targetOwner(req);
+    if (!owner) return errorResponse(res, 403, "You can't add events to this calendar");
+    const items = (Array.isArray(req.body.events) ? req.body.events : []).slice(0, MAX_EVENTS).map(e => ({
+      title: String(e?.title || ''), all_day: e?.all_day === true,
+      start_date: String(e?.start_date || ''), end_date: String(e?.end_date || e?.start_date || ''),
+    }));
+    if (items.some(it => isNaN(new Date(it.start_date)) || isNaN(new Date(it.end_date)))) {
+      return errorResponse(res, 400, 'Invalid entries');
+    }
+    return successResponse(res, 200, 'Checked', { exists: await markExisting(pool, owner, items) });
+  } catch (err) {
+    console.error('scan check error:', err.message);
+    return errorResponse(res, 500, 'Server error');
+  }
+};
 
 const importEvents = async (req, res) => {
   const actor = Number(req.user.id);
@@ -224,13 +289,12 @@ const importEvents = async (req, res) => {
 
     await client.query('BEGIN');
     let created = 0, skipped = 0;
-    for (const it of items) {
-      // Duplicate (same calendar, title, start) → skip, so retries never double up
-      const dup = await client.query(
-        `SELECT 1 FROM events WHERE owner_id = $1 AND title = $2 AND start_date = $3::timestamp LIMIT 1`,
-        [owner, it.title, it.start]
-      );
-      if (dup.rows.length) { skipped++; continue; }
+    // Already there (same slot, or same day + similar title) → skip, so a
+    // re-scan or a retry only adds the missing dates
+    const already = await markExisting(client,
+      owner, items.map(it => ({ title: it.title, all_day: it.all_day, start_date: it.start, end_date: it.end })));
+    for (const [i, it] of items.entries()) {
+      if (already[i]) { skipped++; continue; }
       const ev = await client.query(
         `INSERT INTO events (title, notes, start_date, end_date, is_all_day, family_id, created_by, owner_id, category, status, priority, color)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'confirmed', 'medium', $10) RETURNING id`,
@@ -265,4 +329,4 @@ const importEvents = async (req, res) => {
   }
 };
 
-module.exports = { extract, importEvents, _clean: clean };
+module.exports = { extract, importEvents, checkExisting, _clean: clean, _markExisting: markExisting };

@@ -81,7 +81,8 @@ export default function ScanScreen({ navigation, route }) {
     if (ownerId) form.append('owner_id', String(ownerId));
     try {
       const r = await API.post('/scan', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 });
-      const evs = (r.data.events || []).map((e, i) => ({ ...e, key: String(i), on: true }));
+      // Already in the calendar (from an earlier scan) → shown, but not ticked
+      const evs = (r.data.events || []).map((e, i) => ({ ...e, key: String(i), on: !e.exists }));
       if (!evs.length) { Alert.alert(t('scan.title'), t('scan.nothing_found')); setStage('pick'); return; }
       setItems(evs);
       setStage('review');
@@ -106,6 +107,20 @@ export default function ScanScreen({ navigation, route }) {
       Alert.alert(t('scan.title'), err.response?.data?.message || t('common.something_went_wrong'));
       setStage('review');
     }
+  };
+
+  // Switching whose calendar → re-check what is already there
+  const checkOwner = async (id) => {
+    setOwnerId(id);
+    if (stage !== 'review' || !items.length) return;
+    try {
+      const r = await API.post('/scan/check', {
+        owner_id: id,
+        events: items.map(({ title, all_day, start_date, end_date }) => ({ title, all_day, start_date, end_date })),
+      });
+      const ex = r.data.exists || [];
+      setItems(list => list.map((it, i) => ({ ...it, exists: !!ex[i], on: !ex[i] })));
+    } catch { /* keep the current ticks */ }
   };
 
   const update = (key, patch) => setItems(list => list.map(i => (i.key === key ? { ...i, ...patch } : i)));
@@ -159,7 +174,7 @@ export default function ScanScreen({ navigation, route }) {
                     const on = Number(ownerId) === Number(tg.id);
                     const col = tg.color || '#1a8fa8';
                     return (
-                      <TouchableOpacity key={tg.id} onPress={() => setOwnerId(tg.id)}
+                      <TouchableOpacity key={tg.id} onPress={() => checkOwner(tg.id)}
                         style={[s.chip, on && { borderColor: col, backgroundColor: col + '22' }]}>
                         <View style={[s.dot, { backgroundColor: col }]} />
                         <Text style={s.chipText}>{tg.is_self ? t('events.my_calendar') : tg.first_name}</Text>
@@ -192,6 +207,11 @@ export default function ScanScreen({ navigation, route }) {
                     <TextInput style={s.title} value={it.title} onChangeText={v => update(it.key, { title: v })} maxLength={120} />
                     <Text style={[s.when, { color: c.spring }]}>{fmt(it)}</Text>
                     {it.notes ? <Text style={s.notes} numberOfLines={2}>{it.notes}</Text> : null}
+                    {it.exists ? (
+                      <Text style={[s.notes, { fontStyle: 'italic' }]}>
+                        <Ionicons name="checkmark-done-outline" size={12} /> {t('scan.already_there', { defaultValue: 'Already in the calendar' })}
+                      </Text>
+                    ) : null}
                     {it.ambiguous ? (
                       <Text style={s.warn}><Ionicons name="alert-circle-outline" size={12} /> {t('scan.check_date')}</Text>
                     ) : null}
