@@ -9,7 +9,7 @@ const make = c => StyleSheet.create({
   // Home layer — fades back (opacity) while the drawer is open
   stage: { flex: 1 },
   stageInner: { flex: 1, backgroundColor: c.bg },
-  stageDim: { backgroundColor: 'rgba(0,0,0,0.06)' },
+  stageDim: { backgroundColor: 'rgba(0,0,0,0.22)' },   // dim on the strip of home beside the open menu
 
   fab: {
     position: 'absolute', bottom: 32, right: 24,

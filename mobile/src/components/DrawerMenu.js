@@ -44,16 +44,16 @@ function RollRow({ progress, children }) {
 }
 
 // ── Drawer controller ────────────────────────────────────────────────────────
-// The drawer lives UNDER the home screen. Opening it rolls the home screen
-// (calendar + list) away to the right, like a treadmill going round its drum,
-// and the drawer comes up from underneath. `progress` (0 closed → 1 open) drives
-// both layers, and it follows your finger while you drag.
+// Slide + push (like the Claude app): the menu slides in from the left while
+// the home screen is pushed right, together as one long sheet. A dimmed strip
+// of home stays visible — tap it or swipe left to close. Opens by tap or by a
+// swipe from the left edge, and follows the finger the whole way.
+// `progress` (0 closed → 1 open) drives both layers.
 const clamp01 = v => Math.max(0, Math.min(1, v));
-// Page-turn angle: almost edge-on at the start (comes from behind the spine).
-const PAGE_TURN = 88;
-// iOS and Android turn rotateY opposite ways here (the old drawer needed the
-// same flip and looked right on both), so the page always comes from BEHIND.
-const PAGE_DIR = Platform.OS === 'ios' ? -1 : 1;
+// How far home moves: the menu's width plus its margins
+export const PUSH = DRAWER_WIDTH + 16;
+const OPEN_MS = 260;
+const CLOSE_MS = 220;
 
 export function useDrawerController() {
   const progress = useRef(new Animated.Value(0)).current;
@@ -66,11 +66,12 @@ export function useDrawerController() {
   };
 
   const animate = (to) => {
+    // Soft and quick, no bounce
     if (to === 1) {
       activate(true);
-      Animated.spring(progress, { toValue: 1, useNativeDriver: true, tension: 70, friction: 16 }).start();
+      Animated.timing(progress, { toValue: 1, duration: OPEN_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     } else {
-      Animated.timing(progress, { toValue: 0, duration: 340, easing: Easing.inOut(Easing.cubic), useNativeDriver: true })
+      Animated.timing(progress, { toValue: 0, duration: CLOSE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true })
         .start(({ finished }) => { if (finished) activate(false); });
     }
   };
@@ -86,7 +87,7 @@ export function useDrawerController() {
       progress.setValue(clamp01(g.dx / DRAWER_WIDTH));
     },
     onPanResponderRelease: (_, g) => {
-      if (g.dx > DRAWER_WIDTH * 0.3 || g.vx > 0.5) open(); else close();
+      if (g.dx > DRAWER_WIDTH * 0.5 || g.vx > 0.5) open(); else close();   // past halfway or a flick
     },
     onPanResponderTerminate: () => close(),
   })).current;
@@ -100,7 +101,7 @@ export function useDrawerController() {
     },
     onPanResponderRelease: (_, g) => {
       if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) return close();          // tap
-      if (g.dx < -DRAWER_WIDTH * 0.3 || g.vx < -0.5) close(); else open();
+      if (g.dx < -DRAWER_WIDTH * 0.5 || g.vx < -0.5) close(); else open();
     },
     onPanResponderTerminate: () => open(),
   })).current;
@@ -110,7 +111,7 @@ export function useDrawerController() {
     onMoveShouldSetPanResponder: (_, g) => g.dx < -8 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderMove: (_, g) => progress.setValue(clamp01(1 + g.dx / DRAWER_WIDTH)),
     onPanResponderRelease: (_, g) => {
-      if (g.dx < -DRAWER_WIDTH * 0.3 || g.vx < -0.5) close(); else open();
+      if (g.dx < -DRAWER_WIDTH * 0.5 || g.vx < -0.5) close(); else open();
     },
     onPanResponderTerminate: () => open(),
   })).current;
@@ -126,15 +127,14 @@ export function useDrawerController() {
 }
 
 /**
- * Style for the home screen layer: it stays where it is and simply fades back
- * while the drawer rolls in over it — still visible, just quieter.
+ * Style for the home screen layer: pushed right by exactly as much as the menu
+ * slides in, so the two move as one piece. (The dim lives on the strip overlay.)
  */
 export function homeRollStyle(progress) {
   return {
-    opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, HOME_FADE], extrapolate: 'clamp' }),
+    transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, PUSH], extrapolate: 'clamp' }) }],
   };
 }
-const HOME_FADE = 0.35;   // how visible the home screen stays behind the open drawer
 
 export default function DrawerMenu({ controller, navigation, pendingCount = 0, notifCount = 0 }) {
   const { progress: open, isOpen: visible, active, close: onClose, panelPan } = controller;
@@ -212,22 +212,10 @@ export default function DrawerMenu({ controller, navigation, pendingCount = 0, n
     rolls.forEach(r => r.setValue(1));
   }, []);
 
-  // ── The drawer rolls in OVER the home screen ─────────────────────────────
-  // Hinged on its left edge, it turns toward you (rotateY) while it slides in
-  // from off-screen — the treadmill roll, sideways. Follows the finger on drag.
-  // ── Page turn ─────────────────────────────────────────────────────────────
-  // The drawer is a page bound on its left edge (the spine). Opening pulls the
-  // page round from behind the book until it lies flat; closing turns it back.
-  // It follows your finger while you drag. While the page is turning it is in
-  // shadow, and the shadow lifts as it lies flat.
+  // ── Slide in from the left, in step with home being pushed right ────────
   const panelStyle = {
-    opacity: open.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
-    transform: [
-      { perspective: 1200 },
-      { rotateY: open.interpolate({ inputRange: [0, 1], outputRange: [`${PAGE_TURN * PAGE_DIR}deg`, '0deg'] }) },
-    ],
+    transform: [{ translateX: open.interpolate({ inputRange: [0, 1], outputRange: [-PUSH, 0], extrapolate: 'clamp' }) }],
   };
-  const pageShade = open.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.35, 0.08, 0], extrapolate: 'clamp' });
 
   const renderRow = (row, last) => (
     <TouchableOpacity
@@ -321,11 +309,6 @@ export default function DrawerMenu({ controller, navigation, pendingCount = 0, n
               </View>
             </RollRow>
           </ScrollView>
-          {/* Shadow on the page while it turns */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { borderRadius: 24, backgroundColor: '#000', opacity: pageShade }]}
-          />
         </Animated.View>
     </View>
   );

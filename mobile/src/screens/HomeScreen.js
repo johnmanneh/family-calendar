@@ -1353,7 +1353,7 @@ export default function HomeScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
 
-      {/* ── Home layer — stays put and fades back while the drawer is open ── */}
+      {/* ── Home layer — pushed right while the menu slides in ── */}
       <Animated.View style={[styles.stage, homeRollStyle(drawer.progress)]}>
       <View style={styles.stageInner}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -1737,7 +1737,7 @@ export default function HomeScreen({ navigation, route }) {
         </Pressable>
       </View>
 
-      {/* While the drawer is out: tap the faded home screen to close it */}
+      {/* While the menu is out: the dimmed strip of home — tap or swipe left to close */}
       {drawer.active && (
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.stageDim, { opacity: drawer.progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }]}
@@ -1747,7 +1747,7 @@ export default function HomeScreen({ navigation, route }) {
       </View>
       </Animated.View>
 
-      {/* Drawer rolls in OVER the faded home screen */}
+      {/* Menu slides in from the left, beside the pushed home screen */}
       <DrawerMenu controller={drawer} navigation={navigation} pendingCount={pendingCount} notifCount={notifUnread} />
 
       {/* ── Radial pie menu ── */}
