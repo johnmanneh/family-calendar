@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ import { useFamily } from '../context/FamilyContext';
 import TreadmillList from '../components/TreadmillList';
 import API from '../api/axios';
 import { setAppBadge } from '../utils/appBadge';
+import { notificationRoute } from '../utils/notificationRoute';
 import { useStyles } from '../styles/NotificationsScreen.styles';
 
 import TopCard from '../components/ui/TopCard';
@@ -176,6 +178,13 @@ export default function NotificationsScreen({ navigation }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Back on this screen (e.g. after a tapped push or answering on the event)
+  // or back in the app → fresh list, so answered asks lose their buttons
+  useEffect(() => {
+    const unsub = navigation.addListener('focus', load);
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') load(); });
+    return () => { unsub(); sub.remove(); };
+  }, [navigation, load]);
   const { notifTick } = useSSE();
   useEffect(() => { if (notifTick > 0) load(); }, [notifTick]);
 
@@ -197,10 +206,8 @@ export default function NotificationsScreen({ navigation }) {
   // Tap → go to what the notification is about.
   // Event invitation → the event (accept/decline right there). Tasks → Pending.
   const handleOpen = (item) => {
-    let data = item.data || {};
-    if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = {}; } }
-    if (data.eventId) navigation.navigate('EventDetails', { eventId: data.eventId });
-    else if (data.taskId || String(item.type).startsWith('task') || item.type === 'counter_accepted') navigation.navigate('Pending');
+    const route = notificationRoute(item.type, parseData(item));
+    if (route) navigation.navigate(...route);
   };
 
   const actionFor = (item) => {

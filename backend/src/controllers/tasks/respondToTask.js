@@ -3,8 +3,6 @@ const notifyUser = require('../../utils/notifyUser');
 const { ACTIVE_FAMILY_ORDER } = require('../../utils/activeFamily');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 const { broadcast } = require('../../utils/sseClients');
-const sendPush = require('../../utils/sendPush');
-const insertNotification = require('../../utils/insertNotification');
 const { taskAccess } = require('../../utils/access');
 
 const respondToTask = async (req, res) => {
@@ -114,7 +112,7 @@ const respondToTask = async (req, res) => {
 
     // Figure out who to push to: the other party
     const recipientId = isAssignee ? task.created_by : task.assigned_to;
-    if (recipientId) {
+    if (recipientId && Number(recipientId) !== Number(userId)) {
       let pushTitle, pushBody, notifType;
       if (response === 'accepted') {
         pushTitle = 'Task accepted';

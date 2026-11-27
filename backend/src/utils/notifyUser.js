@@ -12,14 +12,19 @@ const { sendToUser } = require('./sseClients');
  */
 async function notifyUser(userId, type, title, body = '', data = {}, opts = {}) {
   try {
-    // Same message to the same person within 10 min (double tap, retry) → send once
-    const dup = await pool.query(
-      `SELECT 1 FROM notifications
-       WHERE user_id = $1 AND type = $2 AND title = $3 AND COALESCE(body, '') = $4
-         AND created_at > NOW() - INTERVAL '10 minutes' LIMIT 1`,
-      [userId, type, title, body || '']
+    // Double tap / retry: the newest notification this person got about the
+    // same thing (same data, last 2 min) is this exact message → send once.
+    // Only the newest one counts, and data must match, so a new pickup / task /
+    // invite with the same wording, or an answer that changed back, still goes out.
+    const last = await pool.query(
+      `SELECT type, title, COALESCE(body, '') AS body FROM notifications
+       WHERE user_id = $1 AND data = $2::jsonb
+         AND created_at > NOW() - INTERVAL '2 minutes'
+       ORDER BY id DESC LIMIT 1`,
+      [userId, JSON.stringify(data || {})]
     );
-    if (dup.rows.length) return;
+    const prev = last.rows[0];
+    if (prev && prev.type === type && prev.title === title && prev.body === (body || '')) return;
     await insertNotification(userId, type, title, body, data);
     sendToUser(userId, 'notification', { type, ...data });
 

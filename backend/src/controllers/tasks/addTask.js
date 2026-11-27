@@ -4,8 +4,6 @@ const { ACTIVE_FAMILY_ORDER } = require('../../utils/activeFamily');
 const access = require('../../utils/access');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 const { broadcast } = require('../../utils/sseClients');
-const sendPush = require('../../utils/sendPush');
-const insertNotification = require('../../utils/insertNotification');
 
 const addTask = async (req, res) => {
   const { id } = req.params; // event_id
@@ -49,10 +47,6 @@ const addTask = async (req, res) => {
       const creatorRes = await pool.query(
         'SELECT first_name, last_name FROM users WHERE id = $1',
         [created_by]
-      );
-      const assigneeRes = await pool.query(
-        'SELECT push_token FROM users WHERE id = $1',
-        [assigned_to]
       );
       const creator = creatorRes.rows[0];
       const creatorName = creator

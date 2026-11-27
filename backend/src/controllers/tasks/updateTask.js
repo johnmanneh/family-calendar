@@ -3,6 +3,7 @@ const { ACTIVE_FAMILY_ORDER } = require('../../utils/activeFamily');
 const access = require('../../utils/access');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 const { broadcast } = require('../../utils/sseClients');
+const notifyUser = require('../../utils/notifyUser');
 
 // PATCH /api/tasks/:taskId
 // Updates title, assigned_to, position, due_date of a standalone or event task.
@@ -18,7 +19,7 @@ const updateTask = async (req, res) => {
   try {
     // Verify the task exists and the user is the creator
     const taskRes = await pool.query(
-      `SELECT id, created_by, event_id FROM tasks WHERE id = $1`,
+      `SELECT id, created_by, event_id, assigned_to FROM tasks WHERE id = $1`,
       [taskId]
     );
     if (taskRes.rowCount === 0) return errorResponse(res, 404, 'Task not found');
@@ -69,6 +70,16 @@ const updateTask = async (req, res) => {
         remind,
       ]
     );
+
+    // Given to someone new → they must accept, so tell them (was silent)
+    const updated = result.rows[0];
+    if (updated && Number(updated.assigned_to) !== Number(task.assigned_to)
+        && Number(updated.assigned_to) !== Number(userId) && updated.status === 'pending') {
+      const me = await pool.query('SELECT first_name, last_name FROM users WHERE id = $1', [userId]);
+      const name = [me.rows[0]?.first_name, me.rows[0]?.last_name].filter(Boolean).join(' ') || 'Someone';
+      await notifyUser(updated.assigned_to, 'task_assigned', 'New task assigned', `${name}: ${updated.title}`,
+        { taskId: Number(taskId) });
+    }
 
     // Broadcast to family
     const memberRes = await pool.query(

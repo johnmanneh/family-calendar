@@ -32,6 +32,8 @@ import JoinFamilyScreen from './src/screens/JoinFamilyScreen';
 import PickupPeopleScreen from './src/screens/PickupPeopleScreen';
 import storage from './src/utils/storage';
 import { tokenFromInviteUrl } from './src/utils/tokenFromInviteUrl';
+import { notificationRoute } from './src/utils/notificationRoute';
+import Constants from 'expo-constants';
 
 function inviteTokenFromLink(url) {
   if (!url) return null;
@@ -77,6 +79,40 @@ function AppNavigator() {
     return undefined;
   }, [user, token]);
 
+  // Tapped phone push → open what it is about (asks open in Notifications,
+  // where Accept / Decline is right there). Also when the tap started the app.
+  const pendingPush = useRef(null);
+  const signedIn = useRef(false);
+  signedIn.current = !!(user && token);
+  const openPush = () => {
+    const route = pendingPush.current;
+    if (!route || !signedIn.current || !navRef.current?.isReady?.()) return;
+    pendingPush.current = null;
+    navRef.current.navigate(...route);
+  };
+  useEffect(() => {
+    if (Constants.appOwnership === 'expo') return undefined;   // no native module in Expo Go
+    let Notifications;
+    try { Notifications = require('expo-notifications'); } catch { return undefined; }
+    const handle = async (response, coldStart) => {
+      const id = response?.notification?.request?.identifier;
+      // The tap that started the app is reported again on later launches → once only
+      if (coldStart && id) {
+        if ((await storage.getItem('lastPushTap')) === id) return;
+      }
+      if (id) storage.setItem('lastPushTap', id).catch(() => {});
+      const data = response?.notification?.request?.content?.data || {};
+      pendingPush.current = notificationRoute(data.type, data, true);
+      openPush();
+    };
+    Notifications.getLastNotificationResponseAsync?.()
+      .then(r => { if (r) return handle(r, true); }).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(r => { handle(r, false).catch(() => {}); });
+    return () => sub.remove();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Signed in after the tap → go now
+  useEffect(() => { openPush(); }, [user, token]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Still checking AsyncStorage — show a blank spinner
   if (authLoading) {
     return (
@@ -87,7 +123,7 @@ function AppNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navRef}>
+    <NavigationContainer ref={navRef} onReady={openPush}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user && token ? (
           // Logged in — Home + EventDetails in the same stack

@@ -1,8 +1,6 @@
 const pool = require('../../config/db');
 const notifyUser = require('../../utils/notifyUser');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
-const insertNotification = require('../../utils/insertNotification');
-const sendPush = require('../../utils/sendPush');
 const { statusText } = require('../../utils/pickupText');
 
 // Same transition rules as respondToPickup.js — token is the auth here.
@@ -109,17 +107,21 @@ const respondToPublicPickup = async (req, res) => {
       return errorResponse(res, 400, `Cannot '${action}' a pickup with status '${pk.status}'`);
     }
 
-    await pool.query(
-      'UPDATE pickups SET status = $1, status_at = NOW() WHERE id = $2',
-      [newStatus, pk.id]
+    const upd = await pool.query(
+      'UPDATE pickups SET status = $1, status_at = NOW() WHERE id = $2 AND status = $3',
+      [newStatus, pk.id, pk.status]
     );
+    // Someone else's answer got there first (double tap) → nothing changed
+    if (!upd.rowCount) {
+      return errorResponse(res, 409, 'This pickup was already answered');
+    }
 
     // Fetch person name + child name for the notification message
     const infoRes = await pool.query(
       `SELECT
          COALESCE(pp.name, u.first_name) AS person_name,
          ch.first_name                   AS child_name,
-         pk.direction
+         pk.direction, pk.event_id
        FROM pickups pk
        JOIN pickup_people pp ON pp.id = pk.person_id
        LEFT JOIN users u     ON u.id  = pp.user_id
@@ -127,7 +129,7 @@ const respondToPublicPickup = async (req, res) => {
        WHERE pk.id = $1`,
       [pk.id]
     );
-    const { person_name, child_name, direction } = infoRes.rows[0] || {};
+    const { person_name, child_name, direction, event_id } = infoRes.rows[0] || {};
 
     const msg = statusText(direction, newStatus, person_name, child_name);
     const pushTitle = msg?.title, pushBody = msg?.body, notifType = msg?.type;
@@ -139,6 +141,7 @@ const respondToPublicPickup = async (req, res) => {
          FROM pickups pkn
          JOIN users u ON (
            u.id = pkn.created_by
+           OR u.id = (SELECT managed_by FROM users WHERE id = pkn.child_id)
            OR EXISTS (
              SELECT 1 FROM family_members fm
              WHERE fm.user_id = u.id
@@ -154,7 +157,7 @@ const respondToPublicPickup = async (req, res) => {
       );
 
       for (const parent of managersRes.rows) {
-        await notifyUser(parent.id, notifType, pushTitle, pushBody, { pickupId: pk.id }, { urgent: notifType === 'pickup_needed' });
+        await notifyUser(parent.id, notifType, pushTitle, pushBody, { pickupId: pk.id, eventId: event_id }, { urgent: notifType === 'pickup_needed' });
       }
     }
 

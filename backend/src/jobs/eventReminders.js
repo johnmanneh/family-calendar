@@ -6,7 +6,8 @@ const { _addStep: addStep } = require('../controllers/events/getAvailability');
  * Event reminders, like a calendar app: "Dentist starts in 30 min · 14:00".
  *
  * events.reminder = minutes before the start (0 = at the start; NULL or
- * negative = none). Goes to the calendar owner and everyone who accepted.
+ * negative = none). Goes to the calendar owner (a child's parent for a child's
+ * event) and everyone who accepted.
  * Recurring events are reminded for every occurrence. Each person gets each
  * occurrence once (event_reminders_sent). Reminders more than 10 min late
  * (server was down / just deployed) are dropped, never sent in a burst.
@@ -72,7 +73,10 @@ async function runEventReminders(nowDate = new Date()) {
     const people = await pool.query(
       `SELECT u.id FROM users u
        WHERE u.is_managed IS NOT TRUE AND (
-         u.id = $1 OR u.id IN (SELECT user_id FROM event_attendees WHERE event_id = $2 AND status = 'accepted'))`,
+         u.id = $1
+         -- a child's event (child has no phone) → the parent managing the child
+         OR u.id = (SELECT managed_by FROM users WHERE id = $1)
+         OR u.id IN (SELECT user_id FROM event_attendees WHERE event_id = $2 AND status = 'accepted'))`,
       [ev.owner, ev.id]
     );
     for (const p of people.rows) {

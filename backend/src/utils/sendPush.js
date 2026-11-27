@@ -15,8 +15,8 @@
 async function sendPush(tokens, title, body, data = {}, opts = {}) {
   const list = Array.isArray(tokens) ? tokens : [tokens];
 
-  // Filter to valid Expo push tokens only
-  const valid = list.filter(t => t && t.startsWith('ExponentPushToken'));
+  // Filter to valid Expo push tokens only (Expo hands out both prefixes)
+  const valid = list.filter(t => typeof t === 'string' && /^Expo(nent)?PushToken\[.+\]$/.test(t));
   if (valid.length === 0) return;
 
   // priority 'high' wakes the phone right away; channelId must match a channel
