@@ -61,6 +61,7 @@ const make = c => StyleSheet.create({
     fontSize: 14, color: c.text, fontWeight: '500',
     lineHeight: 20, textTransform: 'capitalize',
   },
+  addressLink: { color: '#1a8fa8', textDecorationLine: 'underline' },
   infoTime: { fontSize: 13, color: c.textSub, marginTop: 2 },
   infoLink: { fontSize: 14, color: '#1a8fa8', fontWeight: '500' },
 

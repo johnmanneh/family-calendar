@@ -21,6 +21,7 @@ import { useFamily } from '../context/FamilyContext';
 import { useStyles } from '../styles/EventDetailsScreen.styles';
 
 import TopCard from '../components/ui/TopCard';
+import { openAddress } from '../utils/openAddress';
 
 // ─── Pickup status chip colours ───────────────────────────────────────────────
 const PICKUP_CHIP = {
@@ -792,7 +793,9 @@ export default function EventDetailsScreen({ route, navigation }) {
               </InfoRow>
               {event.location && (
                 <InfoRow icon="location-outline">
-                  <Text style={styles.infoValue}>{event.location}</Text>
+                  <TouchableOpacity onPress={() => openAddress(event.location, t)} activeOpacity={0.6}>
+                    <Text style={[styles.infoValue, styles.addressLink]} selectable>{event.location}</Text>
+                  </TouchableOpacity>
                 </InfoRow>
               )}
               {attendees.length > 0 && (
@@ -1058,7 +1061,10 @@ export default function EventDetailsScreen({ route, navigation }) {
 
           {event.location && (
             <InfoRow icon="location-outline">
-              <Text style={styles.infoValue}>{event.location}</Text>
+              {/* Tap → open in Maps / Google Maps or copy; long-press selects the text */}
+              <TouchableOpacity onPress={() => openAddress(event.location, t)} activeOpacity={0.6}>
+                <Text style={[styles.infoValue, styles.addressLink]} selectable>{event.location}</Text>
+              </TouchableOpacity>
             </InfoRow>
           )}
 

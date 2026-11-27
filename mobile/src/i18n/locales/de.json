@@ -443,5 +443,12 @@
   },
   "availability": {
     "title": "Meine belegten Zeiten teilen"
+  },
+  "address": {
+    "open_maps": "In Karten öffnen",
+    "apple_maps": "In Karten öffnen",
+    "google_maps": "In Google Maps öffnen",
+    "copy": "Adresse kopieren",
+    "copied": "Adresse kopiert"
   }
 }

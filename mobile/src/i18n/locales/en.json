@@ -442,5 +442,12 @@
   },
   "availability": {
     "title": "Share my busy times"
+  },
+  "address": {
+    "open_maps": "Open in maps",
+    "apple_maps": "Open in Maps",
+    "google_maps": "Open in Google Maps",
+    "copy": "Copy address",
+    "copied": "Address copied"
   }
 }
