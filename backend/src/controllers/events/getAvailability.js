@@ -192,3 +192,4 @@ const getAvailability = async (req, res) => {
 };
 
 module.exports = getAvailability;
+module.exports._addStep = addStep;

@@ -1,4 +1,5 @@
 const pool = require('../../config/db');
+const notifyUser = require('../../utils/notifyUser');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 const insertNotification = require('../../utils/insertNotification');
 const sendPush = require('../../utils/sendPush');
@@ -108,10 +109,7 @@ const respondToPickup = async (req, res) => {
       );
 
       for (const parent of managersRes.rows) {
-        insertNotification(parent.id, notifType, pushTitle, pushBody, { pickupId });
-        if (parent.push_token) {
-          sendPush(parent.push_token, pushTitle, pushBody, { type: 'pickup', pickupId }, { urgent: notifType === 'pickup_needed' });
-        }
+        await notifyUser(parent.id, notifType, pushTitle, pushBody, { pickupId: pickupId }, { urgent: notifType === 'pickup_needed' });
       }
     }
 

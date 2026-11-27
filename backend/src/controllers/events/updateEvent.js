@@ -98,7 +98,9 @@ const updateEvent = async (req, res) => {
       [
         title, description, start_date, end_date, location, is_all_day,
         is_private ?? null,
-        recurrence, recurrence_end_date, reminder, second_reminder, color,
+        recurrence, recurrence_end_date,
+        (Number.isInteger(Number(reminder)) && reminder !== '' && reminder !== null && Number(reminder) >= -1 && Number(reminder) <= 10080) ? Number(reminder) : null,
+        second_reminder, color,
         category, priority, url, notes, travel_time, video_call_link, status,
         userId, id, hide_cross_family_availability ?? null
       ]

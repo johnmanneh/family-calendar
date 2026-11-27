@@ -35,9 +35,19 @@ const TYPE_CONFIG = {
   task_reminder:    { icon: 'alarm-outline',            color: '#f48c06' },
   family_removed:   { icon: 'person-remove-outline',    color: '#ff3b30' },
   family_invite:    { icon: 'home-outline',             color: '#1a8fa8' },
+  event_accepted:   { icon: 'checkmark-circle-outline', color: '#34c759' },
+  event_declined:   { icon: 'close-circle-outline',     color: '#ff3b30' },
+  event_reminder:   { icon: 'alarm-outline',            color: '#1a8fa8' },
+  pickup_request:   { icon: 'car-outline',              color: '#f48c06' },
+  pickup_going:     { icon: 'car-outline',              color: '#34c759' },
+  pickup_needed:    { icon: 'car-outline',              color: '#ff3b30' },
+  pickup_done:      { icon: 'checkmark-done-outline',   color: '#34c759' },
   family_invite_accepted: { icon: 'home-outline',       color: '#34c759' },
   family_invite_declined: { icon: 'home-outline',       color: '#ff3b30' },
 };
+
+// Notifications that ask you something (Accept / Decline while still open)
+const ASKS = new Set(['task_assigned', 'event_invited', 'pickup_request', 'family_invite']);
 
 // ─── Time ago helper ─────────────────────────────────────────────────────────
 
@@ -99,16 +109,20 @@ function NotifRow({ item, onMarkRead, onOpen, action, onRespond }) {
               disabled={action.busy}
               style={{ paddingVertical: 7, paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#ff3b301f', opacity: action.busy ? 0.5 : 1 }}
             >
-              <Text style={{ color: '#ff3b30', fontWeight: '600', fontSize: 14 }}>{t('notifications.decline', { defaultValue: 'Decline' })}</Text>
+              <Text style={{ color: '#ff3b30', fontWeight: '600', fontSize: 14 }}>{action.kind === 'pickup' ? t('notifications.cant', { defaultValue: "Can't" }) : t('notifications.decline', { defaultValue: 'Decline' })}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => onRespond(item, action, true)}
               disabled={action.busy}
               style={{ paddingVertical: 7, paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#1a8fa8', opacity: action.busy ? 0.5 : 1 }}
             >
-              <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14 }}>{t('notifications.accept', { defaultValue: 'Accept' })}</Text>
+              <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14 }}>{action.kind === 'pickup' ? t('notifications.going', { defaultValue: "I'll go" }) : t('notifications.accept', { defaultValue: 'Accept' })}</Text>
             </TouchableOpacity>
           </View>
+        ) : ASKS.has(item.type) ? (
+          <Text style={[styles.rowTime, { marginTop: 4 }]}>
+            ✓ {t('notifications.answered', { defaultValue: 'No answer needed anymore' })}
+          </Text>
         ) : null}
       </View>
 
@@ -131,17 +145,20 @@ export default function NotificationsScreen({ navigation }) {
   const [openTasks,  setOpenTasks]  = useState(new Set());
   const [openEvents, setOpenEvents] = useState(new Set());
   const [openFamilyInvites, setOpenFamilyInvites] = useState(new Set());
+  const [openPickups, setOpenPickups] = useState(new Set());
   const { fetchFamily } = useFamily();
   const [busyId,     setBusyId]     = useState(null);
 
   const load = useCallback(async () => {
     try {
-      const [res, pend, inv, fam] = await Promise.all([
+      const [res, pend, inv, fam, pk] = await Promise.all([
         API.get('/notifications'),
         API.get('/tasks/pending').catch(() => null),
         API.get('/events/invitations').catch(() => null),
         API.get('/family/invites').catch(() => null),
+        API.get('/pickups/mine/open').catch(() => null),
       ]);
+      setOpenPickups(new Set((pk?.data?.pickups || []).map(Number)));
       setOpenFamilyInvites(new Set((fam?.data?.invites || []).map(x => Number(x.id))));
       setNotifications(res.data.notifications || []);
       setUnreadCount(res.data.unread_count   || 0);
@@ -194,6 +211,9 @@ export default function NotificationsScreen({ navigation }) {
     if (item.type === 'event_invited' && data.eventId && openEvents.has(Number(data.eventId))) {
       return { kind: 'event', id: Number(data.eventId), busy: busyId === item.id };
     }
+    if (item.type === 'pickup_request' && data.pickupId && openPickups.has(Number(data.pickupId))) {
+      return { kind: 'pickup', id: Number(data.pickupId), busy: busyId === item.id };
+    }
     if (item.type === 'family_invite' && data.inviteId && openFamilyInvites.has(Number(data.inviteId))) {
       return { kind: 'family', id: Number(data.inviteId), busy: busyId === item.id };
     }
@@ -203,7 +223,9 @@ export default function NotificationsScreen({ navigation }) {
   const handleRespond = async (item, action, accept) => {
     setBusyId(item.id);
     try {
-      if (action.kind === 'family') {
+      if (action.kind === 'pickup') {
+        await API.post(`/pickups/${action.id}/respond`, { action: accept ? 'accept' : 'decline' });
+      } else if (action.kind === 'family') {
         await API.put(`/family/invites/${action.id}`, { response: accept ? 'accepted' : 'declined' });
         if (accept) await fetchFamily();   // the new family shows up straight away
       } else if (action.kind === 'task') {

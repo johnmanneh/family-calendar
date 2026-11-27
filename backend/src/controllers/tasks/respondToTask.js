@@ -1,4 +1,5 @@
 const pool = require('../../config/db');
+const notifyUser = require('../../utils/notifyUser');
 const { ACTIVE_FAMILY_ORDER } = require('../../utils/activeFamily');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 const { broadcast } = require('../../utils/sseClients');
@@ -114,31 +115,22 @@ const respondToTask = async (req, res) => {
     // Figure out who to push to: the other party
     const recipientId = isAssignee ? task.created_by : task.assigned_to;
     if (recipientId) {
-      const recipientRes = await pool.query(
-        'SELECT push_token FROM users WHERE id = $1',
-        [recipientId]
-      );
-      const token = recipientRes.rows[0]?.push_token;
-      if (token) {
-        let pushTitle, pushBody, notifType;
-        if (response === 'accepted') {
-          pushTitle = 'Task accepted';
-          pushBody  = `${actorName} accepted: ${taskTitle}`;
-          notifType = 'task_accepted';
-        } else if (response === 'declined') {
-          pushTitle = 'Task declined';
-          pushBody  = `${actorName} declined: ${taskTitle}`;
-          notifType = 'task_declined';
-        } else if (response === 'countered') {
-          pushTitle = 'Counter offer';
-          pushBody  = `${actorName}: ${counter_offer?.trim()}`;
-          notifType = isAssignee ? 'task_countered' : 'counter_accepted';
-        }
-        if (pushTitle) {
-          sendPush(token, pushTitle, pushBody, { type: 'task', taskId });
-          insertNotification(recipientId, notifType, pushTitle, pushBody, { taskId: Number(taskId) });
-        }
+      let pushTitle, pushBody, notifType;
+      if (response === 'accepted') {
+        pushTitle = 'Task accepted';
+        pushBody  = `${actorName} accepted: ${taskTitle}`;
+        notifType = 'task_accepted';
+      } else if (response === 'declined') {
+        pushTitle = 'Task declined';
+        pushBody  = `${actorName} declined: ${taskTitle}`;
+        notifType = 'task_declined';
+      } else if (response === 'countered') {
+        pushTitle = 'Counter offer';
+        pushBody  = `${actorName}: ${counter_offer?.trim()}`;
+        notifType = isAssignee ? 'task_countered' : 'counter_accepted';
       }
+      // Inbox + live bell + push + badge — even if they have no push token
+      if (pushTitle) await notifyUser(recipientId, notifType, pushTitle, pushBody, { taskId: Number(taskId) });
     }
 
     return successResponse(res, 200, 'Task response saved', { task: result.rows[0] });

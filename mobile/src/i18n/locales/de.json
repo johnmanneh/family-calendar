@@ -142,7 +142,9 @@
     "busy_note_other": "{{names}} haben zu dieser Zeit schon etwas.",
     "create_for": "Termin für",
     "my_calendar": "Mein Kalender",
-    "adding_to": "Du trägst das in den Kalender von {{name}} ein."
+    "adding_to": "Du trägst das in den Kalender von {{name}} ein.",
+    "remind_at": "Beim Start",
+    "remind_10": "10 Min."
   },
   "tasks": {
     "new_task": "Neue Aufgabe",
@@ -191,7 +193,10 @@
     "days_ago": "vor {{count}} T",
     "empty": "Noch keine Benachrichtigungen",
     "accept": "Annehmen",
-    "decline": "Ablehnen"
+    "decline": "Ablehnen",
+    "going": "Ich gehe",
+    "cant": "Kann nicht",
+    "answered": "Keine Antwort mehr nötig"
   },
   "chat": {
     "title_named": "{{name}} Chat",

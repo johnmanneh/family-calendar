@@ -1,4 +1,5 @@
 const pool = require('../../config/db');
+const notifyUser = require('../../utils/notifyUser');
 const { ACTIVE_FAMILY_ORDER } = require('../../utils/activeFamily');
 const access = require('../../utils/access');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
@@ -57,21 +58,8 @@ const addTask = async (req, res) => {
       const creatorName = creator
         ? [creator.first_name, creator.last_name].filter(Boolean).join(' ') || 'Someone'
         : 'Someone';
-      if (assigneeRes.rows[0]?.push_token) {
-        sendPush(
-          assigneeRes.rows[0].push_token,
-          'New task assigned',
-          `${creatorName}: ${title}`,
-          { type: 'task', taskId: result.rows[0].id }
-        );
-      }
-      insertNotification(
-        assigned_to,
-        'task_assigned',
-        'New task assigned',
-        `${creatorName}: ${title}`,
-        { taskId: result.rows[0].id }
-      );
+      notifyUser(assigned_to, 'task_assigned', 'New task assigned', `${creatorName}: ${title}`,
+        { taskId: result.rows[0].id });
     }
 
     return successResponse(res, 201, 'Task added successfully', {

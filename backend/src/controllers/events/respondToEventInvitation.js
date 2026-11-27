@@ -1,4 +1,5 @@
 const pool = require('../../config/db');
+const notifyUser = require('../../utils/notifyUser');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 
 const respondToEventInvitation = async (req, res) => {
@@ -34,8 +35,28 @@ const respondToEventInvitation = async (req, res) => {
       );
     }
 
+    // Tell whoever invited (owner/creator) — they used to never find out
+    const info = await pool.query(
+      `SELECT e.title, COALESCE(e.owner_id, e.created_by) AS organiser, e.created_by, u.first_name, u.last_name
+       FROM events e, users u WHERE e.id = $1 AND u.id = $2`,
+      [eventId, userId]
+    );
+    const ev = info.rows[0];
+    if (ev) {
+      const who = [ev.first_name, ev.last_name].filter(Boolean).join(' ') || 'Someone';
+      const accepted = response === 'accepted';
+      const targets = [...new Set([ev.organiser, ev.created_by].map(Number))].filter(id => id && id !== Number(userId));
+      for (const uid of targets) {
+        await notifyUser(uid, accepted ? 'event_accepted' : 'event_declined',
+          accepted ? 'Invitation accepted' : 'Invitation declined',
+          `${who} ${accepted ? 'is coming to' : "can't come to"}: ${ev.title}`,
+          { eventId: Number(eventId) });
+      }
+    }
+
     return successResponse(res, 200, `Invitation ${response}`);
   } catch (error) {
+    console.error('respondToEventInvitation error:', error.message);
     return errorResponse(res, 500, 'Server error');
   }
 };

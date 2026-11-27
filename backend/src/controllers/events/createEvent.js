@@ -66,6 +66,11 @@ const createEvent = async (req, res) => {
       }
     }
 
+    // Reminder like a calendar app: 30 min before by default for timed events.
+    // -1 = "None" (kept as negative so a later edit can't silently re-enable it).
+    const remIn = reminder === '' || reminder === undefined || reminder === null ? null : Number(reminder);
+    const reminderMin = Number.isInteger(remIn) && remIn >= -1 && remIn <= 10080 ? remIn : (is_all_day ? null : 30);
+
     const newEvent = await pool.query(
       `INSERT INTO events (
         title, description, start_date, end_date, family_id, created_by,
@@ -78,7 +83,7 @@ const createEvent = async (req, res) => {
       ) RETURNING *`,
       [
         title, description, start_date, end_date, familyId, userId,
-        location, is_all_day, is_private || false, recurrence, recurrence_end_date, reminder,
+        location, is_all_day, is_private || false, recurrence, recurrence_end_date, reminderMin,
         second_reminder, color, category, priority, url, notes, travel_time,
         video_call_link, status || 'confirmed', ownerId, hide_cross_family_availability ?? false,
       ]

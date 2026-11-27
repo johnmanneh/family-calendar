@@ -12,6 +12,14 @@ const { sendToUser } = require('./sseClients');
  */
 async function notifyUser(userId, type, title, body = '', data = {}, opts = {}) {
   try {
+    // Same message to the same person within 10 min (double tap, retry) → send once
+    const dup = await pool.query(
+      `SELECT 1 FROM notifications
+       WHERE user_id = $1 AND type = $2 AND title = $3 AND COALESCE(body, '') = $4
+         AND created_at > NOW() - INTERVAL '10 minutes' LIMIT 1`,
+      [userId, type, title, body || '']
+    );
+    if (dup.rows.length) return;
     await insertNotification(userId, type, title, body, data);
     sendToUser(userId, 'notification', { type, ...data });
 

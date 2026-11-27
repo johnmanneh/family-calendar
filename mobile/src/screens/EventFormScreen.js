@@ -173,6 +173,17 @@ function DateRow({ label, date, allDay, pickerKey, openPicker, setOpenPicker, on
 
 // ─── EventFormScreen ──────────────────────────────────────────────────────────
 
+
+// Event reminder choices (minutes before the start; -1 = none)
+const EVENT_REMIND_OPTIONS = [
+  { value: -1,   key: 'tasks.remind_none', fallback: 'None' },
+  { value: 0,    key: 'events.remind_at',  fallback: 'At start' },
+  { value: 10,   key: 'events.remind_10',  fallback: '10 min' },
+  { value: 30,   key: 'tasks.remind_30',   fallback: '30 min' },
+  { value: 60,   key: 'tasks.remind_60',   fallback: '1 hour' },
+  { value: 1440, key: 'tasks.remind_1440', fallback: '1 day' },
+];
+
 export default function EventFormScreen({ route, navigation }) {
   const { t } = useTranslation();
   const styles = useStyles();
@@ -217,6 +228,8 @@ export default function EventFormScreen({ route, navigation }) {
     is_all_day:           isEdit ? !!event.is_all_day : false,
     is_private:           isEdit ? !!event.is_private : false,
     hide_cross_family_availability: isEdit ? !!event.hide_cross_family_availability : false,
+    // Minutes before the start; -1 = none. New events: 30 min (like Google Calendar)
+    reminder:             isEdit ? (event.reminder ?? -1) : 30,
   });
 
   const [startDate, setStartDate]   = useState(start);
@@ -550,6 +563,26 @@ export default function EventFormScreen({ route, navigation }) {
             onChange={setEndDate}
           />
         </View>
+
+        {/* ── Reminder (timed events) ── */}
+        {!formData.is_all_day && (
+          <View style={styles.card}>
+            <Text style={styles.fieldLabel}>{t('tasks.remind', { defaultValue: 'Reminder' })}</Text>
+            <View style={styles.segmentRow}>
+              {EVENT_REMIND_OPTIONS.map(o => (
+                <TouchableOpacity
+                  key={o.value}
+                  style={[styles.segment, Number(formData.reminder) === o.value && styles.segmentActive]}
+                  onPress={() => set('reminder', o.value)}
+                >
+                  <Text style={[styles.segmentText, Number(formData.reminder) === o.value && styles.segmentTextActive]}>
+                    {t(o.key, { defaultValue: o.fallback })}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* ── Repeat ── */}
         <View style={styles.card}>

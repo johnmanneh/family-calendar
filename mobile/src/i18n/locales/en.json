@@ -141,7 +141,9 @@
     "busy_note_other": "{{names}} are busy at this time.",
     "create_for": "Create event for",
     "my_calendar": "My calendar",
-    "adding_to": "You're adding this to {{name}}'s calendar."
+    "adding_to": "You're adding this to {{name}}'s calendar.",
+    "remind_at": "At start",
+    "remind_10": "10 min"
   },
   "tasks": {
     "new_task": "New Task",
@@ -190,7 +192,10 @@
     "days_ago": "{{count}}d ago",
     "empty": "No notifications yet",
     "accept": "Accept",
-    "decline": "Decline"
+    "decline": "Decline",
+    "going": "I'll go",
+    "cant": "Can't",
+    "answered": "No answer needed anymore"
   },
   "chat": {
     "title_named": "{{name}} chat",

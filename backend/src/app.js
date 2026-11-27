@@ -13,6 +13,7 @@ require('./db/migrate')()
     });
     // Task reminders ("Buy bread is due in 30 min"), checked every minute
     require('./jobs/taskReminders').startTaskReminders();
+    require('./jobs/eventReminders').startEventReminders();
   })
   .catch(err => {
     console.error(err.message);
