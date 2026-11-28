@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -143,6 +144,7 @@ function DateRow({ label, date, allDay, pickerKey, openPicker, setOpenPicker, on
       <TouchableOpacity
         style={styles.dateBtn}
         onPress={() => {
+          Keyboard.dismiss();   // the keyboard was covering the picker
           if (Platform.OS === 'android') {
             openAndroid();
           } else {
@@ -155,14 +157,30 @@ function DateRow({ label, date, allDay, pickerKey, openPicker, setOpenPicker, on
       </TouchableOpacity>
 
       {/* iOS only — Android uses the imperative API above */}
+      {/* Time sits ABOVE the calendar, so you never have to scroll to reach it */}
+      {Platform.OS === 'ios' && isOpen && !allDay && (
+        <View style={styles.timeTopRow}>
+          <Text style={styles.timeTopLabel}>{label}</Text>
+          <DateTimePicker
+            value={date}
+            mode="time"
+            display="compact"
+            themeVariant={pickerTheme}
+            onChange={(_, selected) => {
+              if (selected) onChange(mergeDateAndTime(date, selected));
+            }}
+          />
+        </View>
+      )}
       {Platform.OS === 'ios' && isOpen && (
         <DateTimePicker
           value={date}
-          mode={allDay ? 'date' : 'datetime'}
+          mode="date"
           display="inline"
           themeVariant={pickerTheme}
           onChange={(_, selected) => {
-            if (selected) onChange(selected);
+            // Picking a day keeps the chosen time
+            if (selected) onChange(allDay ? selected : mergeDateAndTime(selected, date));
           }}
           style={styles.picker}
         />

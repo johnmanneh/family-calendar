@@ -56,6 +56,8 @@ const make = c => StyleSheet.create({
 
   fieldLabel: { fontSize: 12, fontWeight: '600', color: c.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 },
 
+  timeTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, paddingBottom: 2 },
+  timeTopLabel: { fontSize: 15, fontWeight: '600', color: c.text },
   segmentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   segment: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20, backgroundColor: c.surface2 },
   segmentFlex: { flex: 1, alignItems: 'center' },

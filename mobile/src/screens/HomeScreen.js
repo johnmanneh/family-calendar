@@ -1194,6 +1194,17 @@ export default function HomeScreen({ navigation, route }) {
     return events;
   })();
 
+  // Past events show in the calendar, not in the list below it
+  const hasEnded = (e) => {
+    const now = new Date();
+    if (e.is_all_day) {
+      const last = new Date(String(e.end_date || e.start_date).slice(0, 10) + 'T23:59:59');
+      return last < now;
+    }
+    const end = e.end_date ? new Date(e.end_date) : new Date(new Date(e.start_date).getTime() + 3600000);
+    return end < now;
+  };
+
   const q = searchQuery.trim().toLowerCase();
   const isSearchActive = q.length > 0 || selectedCategory !== '';
 
@@ -1212,7 +1223,7 @@ export default function HomeScreen({ navigation, route }) {
           return true;
         })
         .sort((a, b) => new Date(a.start_date) - new Date(b.start_date))
-    : memberFiltered.filter(e => onSameDay(e.start_date, selectedDate, e.is_all_day));
+    : memberFiltered.filter(e => onSameDay(e.start_date, selectedDate, e.is_all_day) && !hasEnded(e));
 
   // Tasks filtered by person; tasks have no groups, so a group filter shows all tasks.
   // When search is active also filter by query + category
@@ -1224,6 +1235,8 @@ export default function HomeScreen({ navigation, route }) {
       if (selectedCategory) list = list.filter(t => t.category === selectedCategory);
       if (q) list = list.filter(t => (t.title || '').toLowerCase().includes(q));
     }
+    // Done tasks whose time has passed stay out of the list (open overdue ones stay)
+    if (!isSearchActive) list = list.filter(t => !(t.completed && t.due_date && new Date(t.due_date) < new Date()));
     return list;
   })();
 
@@ -1232,7 +1245,9 @@ export default function HomeScreen({ navigation, route }) {
   // selected day itself is empty.
   const upcomingEvents = (() => {
     if (isSearchActive) return [];
-    const from = new Date(selectedDate); from.setHours(23, 59, 59, 999);
+    // After the selected day — and never in the past (past events stay in the calendar only)
+    let from = new Date(selectedDate); from.setHours(23, 59, 59, 999);
+    if (from < new Date()) from = new Date();
     const until = new Date(from); until.setDate(until.getDate() + 60);
     return memberFiltered
       .filter(e => { const d = new Date(e.start_date); return d > from && d <= until; })

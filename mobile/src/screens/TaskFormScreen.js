@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,7 @@ import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useFamily } from '../context/FamilyContext';
 import { useStyles } from '../styles/TaskFormScreen.styles';
+import { mergeDateAndTime } from '../utils/pickerDates';
 
 import TopCard from '../components/ui/TopCard';
 const POSITION_OPTIONS = ['full', 'start', 'end'];
@@ -271,6 +273,7 @@ export default function TaskFormScreen({ route, navigation }) {
               <TouchableOpacity
                 style={styles.dateBtn}
                 onPress={() => {
+                  Keyboard.dismiss();
                   if (Platform.OS === 'android') {
                     DateTimePickerAndroid.open({
                       value: dueDate,
@@ -294,14 +297,27 @@ export default function TaskFormScreen({ route, navigation }) {
                 <Text style={styles.dateBtnText}>{formatDisplay(dueDate)}</Text>
                 <Ionicons name="chevron-down" size={14} color="#888" />
               </TouchableOpacity>
+              {/* Time first, above the calendar — no scrolling to reach it */}
+              {showPicker && Platform.OS === 'ios' && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+                  <Text style={styles.fieldLabel}>{t('tasks.time', { defaultValue: 'Time' })}</Text>
+                  <DateTimePicker
+                    value={dueDate}
+                    mode="time"
+                    display="compact"
+                    themeVariant={pickerTheme}
+                    onChange={(_, selected) => { if (selected) setDueDate(mergeDateAndTime(dueDate, selected)); }}
+                  />
+                </View>
+              )}
               {showPicker && Platform.OS === 'ios' && (
                 <DateTimePicker
                   value={dueDate}
-                  mode="datetime"
+                  mode="date"
                   display="inline"
                   themeVariant={pickerTheme}
-                  onChange={(_, selected) => { if (selected) setDueDate(selected); }}
-                  style={{ marginTop: 8 }}
+                  onChange={(_, selected) => { if (selected) setDueDate(mergeDateAndTime(selected, dueDate)); }}
+                  style={{ marginTop: 4 }}
                 />
               )}
 

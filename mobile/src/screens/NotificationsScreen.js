@@ -73,7 +73,7 @@ function parseData(item) {
   return data;
 }
 
-function NotifRow({ item, onMarkRead, onOpen, action, onRespond }) {
+function NotifRow({ item, onMarkRead, onOpen, canOpen, action, onRespond }) {
   const { t } = useTranslation();
   const styles = useStyles();
   const cfg = TYPE_CONFIG[item.type] || { icon: 'notifications-outline', color: '#8e8e93' };
@@ -85,9 +85,10 @@ function NotifRow({ item, onMarkRead, onOpen, action, onRespond }) {
       style={[styles.row, item.is_read ? styles.rowRead : styles.rowUnread]}
       onPress={() => {
         if (!item.is_read) onMarkRead(item.id);
-        onOpen(item);
+        if (canOpen) onOpen(item);
       }}
-      activeOpacity={0.75}
+      // Nothing left to open (e.g. a task you already accepted) → no press effect
+      activeOpacity={canOpen ? 0.75 : 1}
     >
       {/* Same outline icon set as the rest of the app, in a soft tinted circle */}
       <View style={[styles.rowIconCircle, { backgroundColor: cfg.color + '1f' }]}>
@@ -205,8 +206,17 @@ export default function NotificationsScreen({ navigation }) {
 
   // Tap → go to what the notification is about.
   // Event invitation → the event (accept/decline right there). Tasks → Pending.
+  // Only open what still shows something: tasks lead to Pending, which only
+  // lists tasks still waiting for you — an accepted/done task opens nothing.
+  const routeFor = (item) => {
+    const data = parseData(item);
+    const route = notificationRoute(item.type, data);
+    if (!route) return null;
+    if (route[0] === 'Pending' && !(data.taskId && openTasks.has(Number(data.taskId)))) return null;
+    return route;
+  };
   const handleOpen = (item) => {
-    const route = notificationRoute(item.type, parseData(item));
+    const route = routeFor(item);
     if (route) navigation.navigate(...route);
   };
 
@@ -290,7 +300,7 @@ export default function NotificationsScreen({ navigation }) {
           data={notifications}
           keyExtractor={item => String(item.id)}
           renderItem={({ item }) => (
-            <NotifRow item={item} onMarkRead={handleMarkRead} onOpen={handleOpen}
+            <NotifRow item={item} onMarkRead={handleMarkRead} onOpen={handleOpen} canOpen={!!routeFor(item)}
               action={actionFor(item)} onRespond={handleRespond} />
           )}
           contentContainerStyle={
