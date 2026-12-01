@@ -45,10 +45,12 @@ export function goTab(navigation, from, to) {
 
 // ── Round "+" menu ────────────────────────────────────────────────────────────
 const BUBBLE = 58;
-const RADIUS = 128;
+// Radius + angles keep every bubble AND its label above the bar (bar top is
+// 33pt above the + centre; the lowest bubble centre sits ~96pt above it).
+const RADIUS = 150;
 function arcAngles(n) {           // degrees, left → right, all above the +
-  if (n <= 3) return [150, 90, 30].slice(0, n);
-  return [152, 111, 69, 28];
+  if (n <= 3) return [145, 90, 35].slice(0, n);
+  return [140, 105, 75, 40];
 }
 
 function PlusFan({ visible, center, items, onClose }) {
