@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
 const verifyToken = require('../middleware/auth');
 const createFamily = require('../controllers/family/createFamily');
 const { knownPeople, myInvites, respondInvite } = require('../controllers/family/familyInvites');
@@ -32,6 +34,24 @@ const joinLimiter = rateLimit({
   message: { error: 'Too many join attempts, please try again later' },
 });
 
+// 20 avatar uploads per user per 15 minutes. Runs before verifyToken, so the
+// user is read from a correctly signed token here; anything else counts per IP.
+const avatarLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: 'draft-6',
+  legacyHeaders: false,
+  keyGenerator: req => {
+    try {
+      const { id } = jwt.verify(req.headers.authorization?.split(' ')[1], process.env.JWT_SECRET);
+      return `user:${id}`;
+    } catch {
+      return ipKeyGenerator(req.ip);
+    }
+  },
+  message: { success: false, message: 'Too many uploads — please try again later' },
+});
+
 router.post('/create', verifyToken, createFamily);
 router.get('/known-people', verifyToken, knownPeople);
 router.get('/invites', verifyToken, myInvites);
@@ -49,7 +69,7 @@ router.put('/name', verifyToken, renameFamily);
 router.post('/children', verifyToken, createChild);
 router.put('/children/:id', verifyToken, updateChild);
 router.delete('/children/:id', verifyToken, removeChild);
-router.post('/children/:id/avatar', verifyToken, uploadChildAvatar);
+router.post('/children/:id/avatar', avatarLimiter, verifyToken, uploadChildAvatar);
 router.get('/permissions', verifyToken, getPermissions);
 router.put('/permissions', verifyToken, setPermission);
 router.put('/member/color', verifyToken, updateMemberColor);

@@ -70,7 +70,7 @@ const register = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Register error:', error);
+    console.error('Register error:', error.message);
     return errorResponse(res, 500, 'Server error');
   }
 };

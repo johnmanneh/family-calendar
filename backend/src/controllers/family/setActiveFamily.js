@@ -15,7 +15,7 @@ const setActiveFamily = async (req, res) => {
   try {
     // Verify the user is actually a member of this family
     const membership = await pool.query(
-      'SELECT 1 FROM family_members WHERE user_id = $1 AND family_id = $2',
+      'SELECT role FROM family_members WHERE user_id = $1 AND family_id = $2',
       [userId, family_id]
     );
 
@@ -48,8 +48,12 @@ const setActiveFamily = async (req, res) => {
       [family_id]
     );
 
+    // Only admins and owners may see the join code (same rule as getFamily)
+    const { invite_code, ...familyInfo } = family.rows[0] || {};
+    const canSeeInvite = ['admin', 'owner'].includes(membership.rows[0].role);
+
     return successResponse(res, 200, 'Active family updated', {
-      family: family.rows[0],
+      family: family.rows[0] && (canSeeInvite ? { ...familyInfo, invite_code } : familyInfo),
       members: members.rows.map((row) => withFreshAvatar(row)),
     });
 
