@@ -13,6 +13,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomNav, { useBottomNavSpace } from '../components/BottomNav';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { RollInGroup } from '../components/RollIn';
@@ -140,6 +141,7 @@ function InvitePicker({ people, selected, onToggle }) {
 // ─── FamilyScreen ─────────────────────────────────────────────────────────────
 
 export default function FamilyScreen({ navigation }) {
+  const navSpace = useBottomNavSpace();
   const { t } = useTranslation();
   const styles = useStyles();
   const { user, logout } = useAuth();
@@ -303,7 +305,7 @@ export default function FamilyScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
 
       {/* Header */}
       <TopCard>
@@ -609,8 +611,9 @@ export default function FamilyScreen({ navigation }) {
 
         </>)}
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: navSpace }} />
       </ScrollView>
+      <BottomNav active="Family" navigation={navigation} />
     </SafeAreaView>
   );
 }

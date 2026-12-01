@@ -31,7 +31,7 @@ import DrawerMenu, { useDrawerController, homeRollStyle } from '../components/Dr
 import FamilyFilterBar from '../components/FamilyFilterBar';
 import WeekStrip from '../components/WeekStrip';
 import MonthCalendar from '../components/MonthCalendar';
-import RadialMenu from '../components/RadialMenu';
+import BottomNav from '../components/BottomNav';
 import TreadmillList from '../components/TreadmillList';
 import AppIconButton from '../components/AppIconButton';
 
@@ -518,7 +518,6 @@ export default function HomeScreen({ navigation, route }) {
   // Drawer lives under this screen; opening it rolls this screen away (see DrawerMenu)
   const drawer = useDrawerController();
   const [isOffline,     setIsOffline]     = useState(false);
-  const [radialVisible,  setRadialVisible]  = useState(false);
 
   // ── Inline voice capture state ───────────────────────────────────────────
   // isRecording: true while the user is holding the FAB
@@ -530,8 +529,6 @@ export default function HomeScreen({ navigation, route }) {
   const [voiceTranscript,  setVoiceTranscript]  = useState('');
   const fabPulse = useRef(new Animated.Value(1)).current;
   const pulseLoop = useRef(null);
-  const fabRef    = useRef(null);
-  const [fabCenter, setFabCenter] = useState({ x: 0, y: 0 });
 
   // ── Success toast — shown after a voice-created event ───────────────────
   // null = hidden, string = message to show
@@ -1425,25 +1422,6 @@ export default function HomeScreen({ navigation, route }) {
             />
           </TouchableOpacity>
 
-          {/* Chat icon — family chat, badge shows unread messages */}
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => { setChatUnread(0); navigation.navigate('Chat'); }}
-          >
-            <Ionicons
-              name={chatUnread > 0 ? 'chatbubble' : 'chatbubble-outline'}
-              size={22}
-              color={chatUnread > 0 ? '#1a8fa8' : headerIconColor}
-            />
-            {chatUnread > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>
-                  {chatUnread > 9 ? '9+' : chatUnread}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
           {/* Bell — combined pending + unread notifications badge */}
           {(() => {
             const totalCount = pendingCount + notifUnread;
@@ -1692,7 +1670,7 @@ export default function HomeScreen({ navigation, route }) {
 
       {/* ── Voice status pill — floats above the FAB while recording ── */}
       {(isRecording || voiceStatus === 'creating') && (
-        <View style={[styles.voicePill, { bottom: 96 + insets.bottom }]}>
+        <View style={[styles.voicePill, { bottom: 92 + insets.bottom }]}>
           <Animated.View style={[styles.voicePillDot, { opacity: fabPulse.interpolate({ inputRange: [1, 1.5], outputRange: [1, 0.3] }) }]} />
           <View>
             <Text style={styles.voicePillText}>
@@ -1709,48 +1687,28 @@ export default function HomeScreen({ navigation, route }) {
 
       {/* ── Success toast — brief green pill above FAB after voice create ── */}
       {successToast && (
-        <View style={[styles.successPill, { bottom: 96 + insets.bottom }]}>
+        <View style={[styles.successPill, { bottom: 92 + insets.bottom }]}>
           <Ionicons name="checkmark-circle" size={16} color="#fff" />
           <Text style={styles.successPillText}>{successToast}</Text>
         </View>
       )}
 
-      {/* ── FAB — floating action button, bottom right ── */}
-      {/* Short press → opens radial pie menu.            */}
-      {/* Long press (hold) → FAB becomes mic, records.   */}
-      {/* Lift finger (pressOut) → stops recording.       */}
-      <View style={[styles.fab, styles.fabSmall, { alignItems: 'center', justifyContent: 'center', bottom: 32 + insets.bottom }]}
-        pointerEvents="box-none"
-      >
-        {/* Pulse ring — expands outward while recording */}
-        {isRecording && (
-          <Animated.View
-            style={{
-              position: 'absolute',
-              width: 48, height: 48, borderRadius: 24,
-              backgroundColor: 'rgba(26,143,168,0.35)',
-              transform: [{ scale: fabPulse }],
-            }}
-          />
-        )}
-        <Pressable
-          ref={fabRef}
-          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: isRecording ? '#0e6d82' : '#1a8fa8', alignItems: 'center', justifyContent: 'center' }}
-          onPress={() => {
-            if (!isRecording) {
-              fabRef.current?.measure((_x, _y, w, h, px, py) => {
-                setFabCenter({ x: px + w / 2, y: py + h / 2 });
-                setRadialVisible(true);
-              });
-            }
-          }}
-          onLongPress={handleFabLongPress}
-          onPressOut={handleFabRelease}
-          delayLongPress={400}
-        >
-          <Ionicons name={isRecording ? 'mic' : 'add'} size={26} color="#fff" />
-        </Pressable>
-      </View>
+      {/* ── Floating tab bar with the + in the middle (tap = round menu, hold = voice) ── */}
+      <BottomNav
+        active="Home"
+        navigation={navigation}
+        pendingCount={pendingCount}
+        chatUnread={chatUnread}
+        // New event/task starts on the day you're looking at, at the next full hour
+        onNewEvent={() => navigation.navigate('EventForm', { date: dayAtNextHour(selectedDate).toISOString() })}
+        onNewTask={() => navigation.navigate('TaskForm', { date: dayAtNextHour(selectedDate).toISOString() })}
+        onScan={() => navigation.navigate('Scan')}
+        onVoice={handleFabLongPress}
+        onPlusLongPress={handleFabLongPress}
+        onPlusPressOut={handleFabRelease}
+        recording={isRecording}
+        pulse={fabPulse}
+      />
 
       {/* While the menu is out: the dimmed strip of home — tap or swipe left to close */}
       {drawer.active && (
@@ -1765,17 +1723,7 @@ export default function HomeScreen({ navigation, route }) {
       {/* Menu slides in from the left, beside the pushed home screen */}
       <DrawerMenu controller={drawer} navigation={navigation} pendingCount={pendingCount} notifCount={notifUnread} />
 
-      {/* ── Radial pie menu ── */}
-      <RadialMenu
-        visible={radialVisible}
-        fabCenter={fabCenter}
-        onClose={() => setRadialVisible(false)}
-        // New event/task starts on the day you're looking at (not always today),
-        // at the next full hour.
-        onNewEvent={() => navigation.navigate('EventForm', { date: dayAtNextHour(selectedDate).toISOString() })}
-        onNewTask={() => navigation.navigate('TaskForm', { date: dayAtNextHour(selectedDate).toISOString() })}
-        onScan={() => navigation.navigate('Scan')}
-      />
+
 
     </View>
   );

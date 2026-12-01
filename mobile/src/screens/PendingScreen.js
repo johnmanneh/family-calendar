@@ -9,6 +9,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomNav, { useBottomNavSpace } from '../components/BottomNav';
 import { useTranslation } from 'react-i18next';
 import API from '../api/axios';
 import { useSSE } from '../context/SSEContext';
@@ -107,6 +108,7 @@ function CounterInput({ value, onChange, onSend, onCancel, loading }) {
 // ─── PendingScreen ───────────────────────────────────────────────────────────
 
 export default function PendingScreen({ navigation }) {
+  const navSpace = useBottomNavSpace();
   const { t } = useTranslation();
   const styles = useStyles();
   const { taskTick } = useSSE();
@@ -260,7 +262,7 @@ export default function PendingScreen({ navigation }) {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
 
       {/* ── Header ── */}
       <TopCard>
@@ -276,7 +278,7 @@ export default function PendingScreen({ navigation }) {
         <ActivityIndicator size="large" color="#1a8fa8" style={styles.spinner} />
       ) : (
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: navSpace }]}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#1a8fa8" />
           }
@@ -517,6 +519,7 @@ export default function PendingScreen({ navigation }) {
           )}
         </ScrollView>
       )}
+      <BottomNav active="Pending" navigation={navigation} />
     </SafeAreaView>
   );
 }

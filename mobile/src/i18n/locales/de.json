@@ -455,5 +455,16 @@
     "google_maps": "In Google Maps öffnen",
     "copy": "Adresse kopieren",
     "copied": "Adresse kopiert"
+  },
+  "nav": {
+    "home": "Start",
+    "pending": "Offen",
+    "chat": "Chat",
+    "family": "Familie",
+    "event": "Termin",
+    "task": "Aufgabe",
+    "scan": "Scannen",
+    "voice": "Sprache",
+    "add": "Hinzufügen"
   }
 }

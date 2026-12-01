@@ -454,5 +454,16 @@
     "google_maps": "Open in Google Maps",
     "copy": "Copy address",
     "copied": "Address copied"
+  },
+  "nav": {
+    "home": "Home",
+    "pending": "Pending",
+    "chat": "Chat",
+    "family": "Family",
+    "event": "Event",
+    "task": "Task",
+    "scan": "Scan",
+    "voice": "Voice",
+    "add": "Add"
   }
 }
