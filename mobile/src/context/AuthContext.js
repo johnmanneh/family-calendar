@@ -1,11 +1,22 @@
 import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import storage from '../utils/storage';
-import API, { setOnUnauthorized } from '../api/axios';
+import API, { setOnUnauthorized, setOnRenewedToken } from '../api/axios';
 import { clearCache } from '../utils/cache';
 import { registerPushToken } from '../utils/registerPushToken';
 
 const AuthContext = createContext();
 const PUSH_BINDING_KEY = 'devicePushBinding';
+const USER_KEY = 'signedInUser';   // last known profile, so a bad network at start doesn't show the login screen
+// Only what the app needs to start offline (SecureStore values should stay small)
+const saveUser = (u) => {
+  const { id, first_name, last_name, email, avatar_url, color } = u || {};
+  return storage.setItem(USER_KEY, JSON.stringify({ id, first_name, last_name, email, avatar_url, color })).catch(() => {});
+};
+const readUser = async () => {
+  try { const raw = await storage.getItem(USER_KEY); const u = raw ? JSON.parse(raw) : null; return u && u.id ? u : null; }
+  catch { return null; }
+};
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const readBindings = async () => {
   const raw = await storage.getItem(PUSH_BINDING_KEY);
   const value = raw ? JSON.parse(raw) : [];
@@ -68,6 +79,7 @@ export const AuthProvider = ({ children }) => {
         setUser(null);
         setToken(null);
         await storage.deleteItem('token');
+        await storage.deleteItem(USER_KEY).catch(() => {});
         await clearCache(); // next account on this phone starts clean
       } finally {
         loggingOut.current = false;
@@ -84,9 +96,28 @@ export const AuthProvider = ({ children }) => {
         if (generation.current !== restoreGeneration) return;
         if (savedToken) {
           setToken(savedToken);
-          const res = await API.get('/auth/me');
+          // Older installs stored the key "only while unlocked". Updating a
+          // keychain item keeps its old access class, so re-create it once.
+          storage.migrateItem?.('token', savedToken)?.catch?.(() => {});
+          // A bad connection or a server restart at start-up is not a sign-out:
+          // try a few times, then carry on with the last known profile.
+          let res = null, lastErr = null;
+          for (let attempt = 0; attempt < 3 && !res; attempt++) {
+            try { res = await API.get('/auth/me'); }
+            catch (e) {
+              lastErr = e;
+              const st = e.response?.status;
+              if (st === 401 || st === 404) throw e;
+              if (generation.current !== restoreGeneration) return;
+              if (attempt < 2) await wait(1500 * (attempt + 1));
+              if (generation.current !== restoreGeneration) return;
+            }
+          }
           if (generation.current !== restoreGeneration) return;
-          const owner = { user: res.data.user, token: savedToken };
+          const me = res ? res.data.user : await readUser();
+          if (!me) throw lastErr || new Error('offline');
+          if (res) saveUser(me);
+          const owner = { user: me, token: savedToken };
           session.current = owner;
           setUser(owner.user);
           startRegistration(owner);
@@ -114,9 +145,13 @@ export const AuthProvider = ({ children }) => {
             }
           } catch { /* best-effort */ }
           await storage.deleteItem('token');
+          await storage.deleteItem(USER_KEY).catch(() => {});
           await clearCache();
+          setToken(null);
         }
-        setToken(null);
+        // Any other error (offline, server down) keeps the saved key: the
+        // next start signs in by itself instead of asking for the password.
+        else setToken(null);
       } finally {
         setAuthLoading(false);
       }
@@ -134,12 +169,24 @@ export const AuthProvider = ({ children }) => {
     setToken(userToken);
     credentialWrite.current = storage.setItem('token', userToken);
     await credentialWrite.current;
+    saveUser(userData);
     if (session.current === owner && !loggingOut.current) startRegistration(owner);
   };
 
   useEffect(() => {
     setOnUnauthorized(() => { logout(); });
-    return () => setOnUnauthorized(null);
+    // Fresh 7-day key from the server (sliding session): store it for the
+    // current session only. React state isn't touched, so nothing reloads.
+    setOnRenewedToken((fresh, replacedKey) => {
+      const owner = session.current;
+      // Only renew the key this session is actually using
+      if (!owner || loggingOut.current || owner.token !== replacedKey) return;
+      owner.token = fresh;
+      credentialWrite.current = credentialWrite.current.catch(() => {})
+        .then(() => (session.current === owner && !loggingOut.current ? storage.setItem('token', fresh) : null))
+        .catch(() => {});
+    });
+    return () => { setOnUnauthorized(null); setOnRenewedToken(null); };
   }, []);
 
   return (

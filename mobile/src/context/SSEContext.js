@@ -2,7 +2,9 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { AppState } from 'react-native';
 import EventSource from 'react-native-sse';
 import { useAuth } from './AuthContext';
+import API from '../api/axios';
 import { BASE_URL } from '../api/axios';
+import storage from '../utils/storage';
 
 // ─── Context ─────────────────────────────────────────────────────────────────
 // Exposes tick counters. Any screen can watch these with useEffect to know
@@ -34,6 +36,8 @@ export const SSEProvider = ({ children }) => {
 
   // ── Close the connection cleanly ──────────────────────────────────────────
   const disconnect = () => {
+    attempt.current += 1;
+    if (stableTimer.current) { clearTimeout(stableTimer.current); stableTimer.current = null; }
     if (esRef.current) {
       esRef.current.removeAllEventListeners();
       esRef.current.close();
@@ -44,23 +48,33 @@ export const SSEProvider = ({ children }) => {
   // ── Fetch a one-time SSE ticket from the server ───────────────────────────
   // The JWT is sent only in the Authorization header here — never in a URL.
   // Returns the ticket string, or null if the request fails.
-  const fetchTicket = async (currentToken) => {
+  // Goes through the normal API client: it attaches the CURRENT key (also a
+  // renewed one) and decides about sign-out itself — only for a key the server
+  // really rejected. Live updates never sign anyone out on their own.
+  const fetchTicket = async () => {
     try {
-      const res = await fetch(`${BASE_URL}/stream/ticket`, {
-        method:  'POST',
-        headers: { Authorization: `Bearer ${currentToken}` },
-      });
-      if (res.status === 401) {
-        // Token is no longer valid — log the user out
-        logoutRef.current?.();
-        return null;
-      }
-      if (!res.ok) return null;
-      const body = await res.json();
-      return body.ticket || null;
+      const res = await API.post('/stream/ticket');
+      return res.data?.ticket || res.data?.data?.ticket || null;
     } catch {
       return null;
     }
+  };
+
+  // Try again later (server restarting, network change, ticket too old)
+  // 'unknown' at cold start counts as here; only background/inactive is away
+  const isAway = () => /background|inactive/.test(appState.current || '');
+  const retryTimer = useRef(null);
+  const retries = useRef(0);
+  const attempt = useRef(0);        // bumped on every connect/disconnect: stale connects bail out
+  const stableTimer = useRef(null); // backoff resets only after the stream stayed up a while
+  const scheduleReconnect = () => {
+    if (retryTimer.current || !tokenRef.current || isAway()) return;
+    const delay = Math.min(60000, 3000 * 2 ** retries.current);   // 3s, 6s, 12s … max 1 min
+    retries.current += 1;
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      if (tokenRef.current && !isAway()) connect(tokenRef.current);
+    }, delay);
   };
 
   // ── Open a new SSE connection ─────────────────────────────────────────────
@@ -70,8 +84,12 @@ export const SSEProvider = ({ children }) => {
     // Close any existing connection first
     disconnect();
 
-    const ticket = await fetchTicket(currentToken);
-    if (!ticket) return;
+    const myAttempt = ++attempt.current;
+    const ticket = await fetchTicket();
+    // Something else connected/disconnected meanwhile, or the app went to the
+    // background / signed out → don't open a second (orphan) stream
+    if (myAttempt !== attempt.current || !tokenRef.current || isAway()) return;
+    if (!ticket) { scheduleReconnect(); return; }
 
     // pollingInterval: 0 disables react-native-sse's built-in auto-reconnect —
     // we manage reconnects manually (foreground restore, error handler).
@@ -99,30 +117,41 @@ export const SSEProvider = ({ children }) => {
       } catch { /* silent */ }
     });
 
+    es.addEventListener('open', () => {
+      if (stableTimer.current) clearTimeout(stableTimer.current);
+      stableTimer.current = setTimeout(() => { retries.current = 0; }, 30000);
+    });
+
     es.addEventListener('error', (e) => {
-      console.log('[SSE] error:', JSON.stringify(e));
-      // 401 = token invalid or account deleted → log out.
-      // 403 = signed in but not in a family yet → just stop live updates
-      //       (logging out here locked family-less users out of the app).
-      if (e?.xhrStatus === 401 && tokenRef.current) {
-        disconnect();
-        logoutRef.current?.();
-      } else if (e?.xhrStatus === 403) {
-        disconnect();
-      }
+      console.log('[SSE] error:', e?.xhrStatus ?? e?.type);
+      // 401 here only means the one-time stream ticket wasn't accepted (server
+      // restarted, ticket too old) — NOT that the login is invalid. Never sign
+      // out from here: reconnect with a fresh ticket instead. A really invalid
+      // login is caught by the ticket request above (normal API client).
+      // 403 = signed in but not in a family yet → just stop live updates.
+      if (esRef.current !== es) { es.removeAllEventListeners(); es.close(); return; }   // an old stream
+      if (e?.xhrStatus === 403) { disconnect(); return; }
+      disconnect();
+      scheduleReconnect();
     });
 
     esRef.current = es;
   };
 
   // ── Connect / disconnect when token changes (login / logout) ─────────────
+  const cancelRetry = () => {
+    if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+    retries.current = 0;
+  };
+
   useEffect(() => {
+    cancelRetry();
     if (token) {
       connect(token);
     } else {
       disconnect();
     }
-    return disconnect; // cleanup on unmount
+    return () => { cancelRetry(); disconnect(); }; // cleanup on unmount
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reconnect when the app comes back to the foreground ───────────────────
@@ -138,9 +167,12 @@ export const SSEProvider = ({ children }) => {
 
       if (wasBackground && isActive) {
         // App came to foreground — reconnect with a new ticket
+        appState.current = nextState;
+        cancelRetry();
         connect(tokenRef.current);
       } else if (isBackground) {
         // App went to background — disconnect to save battery / connections
+        cancelRetry();
         disconnect();
       }
 

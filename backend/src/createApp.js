@@ -37,6 +37,7 @@ function createApp() {
   app.use(cors({
     origin: ALLOWED_ORIGINS,
     credentials: true,
+    exposedHeaders: ['X-Renewed-Token'],
   }));
 
   app.use(express.json());

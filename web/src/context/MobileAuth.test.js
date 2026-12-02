@@ -6,7 +6,7 @@ import storage from '../../../mobile/src/utils/storage';
 import { clearCache } from '../../../mobile/src/utils/cache';
 import { registerPushToken } from '../../../mobile/src/utils/registerPushToken';
 
-jest.mock('../../../mobile/src/api/axios', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn() }, setOnUnauthorized: jest.fn() }));
+jest.mock('../../../mobile/src/api/axios', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn() }, setOnUnauthorized: jest.fn(), setOnRenewedToken: jest.fn() }));
 jest.mock('../../../mobile/src/utils/storage', () => ({ __esModule: true, default: { getItem: jest.fn(), setItem: jest.fn(), deleteItem: jest.fn() } }));
 jest.mock('../../../mobile/src/utils/cache', () => ({ clearCache: jest.fn() }));
 jest.mock('../../../mobile/src/utils/registerPushToken', () => ({ registerPushToken: jest.fn() }));
@@ -144,4 +144,27 @@ test('logout conditionally unregisters only this device even when unregister fai
   expect(clearCache).toHaveBeenCalledTimes(1);
   expect(auth.token).toBeNull();
   expect(auth.user).toBeNull();
+});
+
+// ── Staying signed in (bad network / server restart at start-up) ─────────────
+test('offline at start-up keeps you signed in with the last known profile', async () => {
+  saved.set('token', 'saved-session');
+  saved.set('signedInUser', JSON.stringify({ id: 7, first_name: 'John' }));
+  API.get.mockRejectedValue(Object.assign(new Error('Network Error'), { response: undefined }));
+  registerPushToken.mockResolvedValue(undefined);
+  render(<AuthProvider><Probe /></AuthProvider>);
+  await waitFor(() => expect(auth.authLoading).toBe(false), { timeout: 9000 });
+  expect(auth.user?.id).toBe(7);
+  expect(auth.token).toBe('saved-session');
+  expect(saved.get('token')).toBe('saved-session');
+}, 15000);
+
+test('a real "login invalid" at start-up still signs out and forgets the key', async () => {
+  saved.set('token', 'old-session');
+  saved.set('signedInUser', JSON.stringify({ id: 7 }));
+  API.get.mockRejectedValue({ response: { status: 401 } });
+  await mount();
+  expect(auth.user).toBeNull();
+  expect(saved.has('token')).toBe(false);
+  expect(saved.has('signedInUser')).toBe(false);
 });

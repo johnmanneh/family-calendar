@@ -14,6 +14,11 @@ const pool = require("../config/db");
 //   rejected so that old sessions are invalidated instantly.
 //   Tokens that pre-date V011 (no token_version claim) are treated as version 0.
 
+const RENEW_AFTER_SEC = 24 * 60 * 60;
+// Even while used every day, a sign-in lasts at most 90 days: auth_time (the
+// original sign-in) is carried through renewals and renewal stops after this.
+const MAX_SESSION_SEC = 90 * 24 * 60 * 60;
+
 const verifyToken = (req, res, next) => {
   const token = req.headers["authorization"]?.split(' ')[1];
 
@@ -42,6 +47,21 @@ const verifyToken = (req, res, next) => {
       }
 
       req.user = decoded;
+
+      // Sliding session: a token older than a day is quietly swapped for a fresh
+      // 7-day one, so people who use the app stay signed in, while a phone that
+      // isn't used for 7 days still has to sign in again. Only ever issued after
+      // the checks above (valid signature, current token_version), with the
+      // version from the database, so a password reset still ends every session.
+      const now = Math.floor(Date.now() / 1000);
+      const ageSec = now - (decoded.iat || 0);
+      const authTime = decoded.auth_time || decoded.iat || 0;
+      if (ageSec > RENEW_AFTER_SEC && now - authTime < MAX_SESSION_SEC) {
+        try {
+          const fresh = jwt.sign({ id: decoded.id, token_version: dbVersion, auth_time: authTime }, process.env.JWT_SECRET, { expiresIn: '7d' });
+          res.setHeader('X-Renewed-Token', fresh);
+        } catch { /* renewal is best-effort */ }
+      }
       next();
     })
     .catch(() => errorResponse(res, 500, "Server error"));
