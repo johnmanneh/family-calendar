@@ -36,9 +36,15 @@ const TABS = [
 // Screens that carry the bar (Chat has its own keyboard bar, so it opens on top)
 const TAB_SCREENS = ['Home', 'Pending', 'Family'];
 
+// React Navigation 7: navigate('Home') would PUSH a new Home on top, so every
+// tab tap grew the stack and the left-edge swipe walked back through all of
+// them before the side menu could open. popTo goes back to the one Home.
 export function goTab(navigation, from, to) {
   if (to === from) return;
-  if (to === 'Home') return navigation.navigate('Home');            // back to the root
+  if (to === 'Home') {
+    if (navigation.popTo) return navigation.popTo('Home');
+    return navigation.popToTop();
+  }
   if (from !== 'Home' && TAB_SCREENS.includes(to)) return navigation.replace(to);
   return navigation.navigate(to);
 }

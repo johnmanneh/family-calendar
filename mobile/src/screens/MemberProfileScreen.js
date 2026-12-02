@@ -703,7 +703,7 @@ export default function MemberProfileScreen({ route, navigation }) {
           {/* Full view lives on home: open it filtered to this person */}
           <TouchableOpacity
             style={styles.seeAllBtn}
-            onPress={() => navigation.navigate('Home', { focusMemberId: memberId })}
+            onPress={() => (navigation.popTo ? navigation.popTo('Home', { focusMemberId: memberId }) : navigation.navigate('Home', { focusMemberId: memberId }))}
             activeOpacity={0.7}
           >
             <Text style={styles.seeAllText}>{t('profile.see_all', { name: firstName })}</Text>

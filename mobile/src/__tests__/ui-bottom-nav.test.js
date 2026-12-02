@@ -9,11 +9,13 @@ jest.mock('../components/icons/scanColors', () => ({ SPRING: '#166534' }));
 
 const { goTab } = require('../components/BottomNav');
 
-const nav = () => ({ navigate: jest.fn(), replace: jest.fn() });
+const nav = () => ({ navigate: jest.fn(), replace: jest.fn(), popTo: jest.fn() });
 
 test('Home always goes back to the root', () => {
+  // popTo, not navigate: in React Navigation 7 navigate would push another Home
   const n = nav(); goTab(n, 'Family', 'Home');
-  expect(n.navigate).toHaveBeenCalledWith('Home');
+  expect(n.popTo).toHaveBeenCalledWith('Home');
+  expect(n.navigate).not.toHaveBeenCalled();
 });
 test('from Home a tab opens on top; between tabs it swaps (no growing stack)', () => {
   const a = nav(); goTab(a, 'Home', 'Pending'); expect(a.navigate).toHaveBeenCalledWith('Pending');
