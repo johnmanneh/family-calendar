@@ -23,16 +23,22 @@ const validateRegister = (data) => {
     return { isValid: false, message: 'Email is required' };
   }
 
-  if (email.length > 254 || !email.includes('@')) {
+  // 100 matches the users.email column
+  if (email.length > 100 || !email.includes('@')) {
     return { isValid: false, message: 'Please provide a valid email' };
   }
 
-  if (!password) {
+  if (typeof password !== 'string' || !password) {
     return { isValid: false, message: 'Password is required' };
   }
 
   if (password.length < 6) {
     return { isValid: false, message: 'Password must be at least 6 characters' };
+  }
+
+  // bcrypt only uses the first 72 bytes
+  if (password.length > 72) {
+    return { isValid: false, message: 'Password must be at most 72 characters' };
   }
 
   // Optional fields: accept an integer or a digit string ("34") for age

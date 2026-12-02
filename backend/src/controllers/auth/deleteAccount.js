@@ -76,6 +76,23 @@ const deleteAccount = async (req, res) => {
               AND id IN (SELECT user_id FROM family_members WHERE family_id = $3)`,
           [Number(rows[0].heir), userId, familyId]
         );
+
+        // Never leave a kept family without an admin: if the user was the
+        // last one, promote the earliest-joined remaining adult (never a child).
+        const { rows: admins } = await client.query(
+          `SELECT 1 FROM family_members fm JOIN users u ON u.id = fm.user_id
+            WHERE fm.family_id = $1 AND u.is_managed = false AND fm.role IN ('admin','owner') LIMIT 1`,
+          [familyId]
+        );
+        if (admins.length === 0) {
+          await client.query(
+            `UPDATE family_members SET role = 'admin'
+              WHERE id = (SELECT fm.id FROM family_members fm JOIN users u ON u.id = fm.user_id
+                           WHERE fm.family_id = $1 AND u.is_managed = false
+                           ORDER BY fm.joined_at ASC, fm.id ASC LIMIT 1)`,
+            [familyId]
+          );
+        }
       } else {
         await deleteFamily(client, familyId);
       }

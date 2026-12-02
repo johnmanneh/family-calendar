@@ -5,7 +5,8 @@ const validateRegister = require('../../utils/validation/registerValidation');
 const {errorResponse,successResponse} = require('../../utils/response/responseHandlers');
 
 const register = async (req, res) => {
-  const { first_name, last_name, age, address, occupation, email, password } = req.body;
+  const { age, address, occupation, password } = req.body;
+  let client;
 
   try {
 
@@ -14,6 +15,11 @@ const register = async (req, res) => {
     if (!isValid) {
       return errorResponse(res, 400, message);
     }
+
+    // Store the trimmed values, not the raw input
+    const first_name = req.body.first_name.trim();
+    const last_name = req.body.last_name.trim();
+    const email = req.body.email.trim();
 
     // Check if user already exists
     const userExists = await pool.query(
@@ -29,8 +35,13 @@ const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    // User, personal family and membership are saved together or not at all,
+    // so a failed family insert can't leave an orphan user row behind.
+    client = await pool.connect();
+    await client.query('BEGIN');
+
     // Save user to database
-    const newUser = await pool.query(
+    const newUser = await client.query(
       `INSERT INTO users (first_name, last_name, age, address, occupation, email, password)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, first_name, last_name, email`,
@@ -44,19 +55,22 @@ const register = async (req, res) => {
     const { generateLongCode, generateShortCode, storedShortCode } = require('../../utils/inviteCodes');
     const inviteCode = generateLongCode();
     const shortCode = storedShortCode(generateShortCode());
-    const familyName = `${first_name}'s Family`;
+    // families.name is capped at 100 chars
+    const familyName = `${first_name}'s Family`.slice(0, 100);
 
-    const newFamily = await pool.query(
+    const newFamily = await client.query(
       `INSERT INTO families (name, invite_code, short_invite_code, created_by, is_personal)
        VALUES ($1, $2, $3, $4, true) RETURNING id`,
       [familyName, inviteCode, shortCode, userId]
     );
 
-    await pool.query(
+    await client.query(
       `INSERT INTO family_members (family_id, user_id, role, color)
        VALUES ($1, $2, 'admin', '#1a8fa8')`,
       [newFamily.rows[0].id, userId]
     );
+
+    await client.query('COMMIT');
 
     const token = jwt.sign(
       { id: userId },
@@ -70,8 +84,11 @@ const register = async (req, res) => {
     });
 
   } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Register error:', error.message);
     return errorResponse(res, 500, 'Server error');
+  } finally {
+    if (client) client.release();
   }
 };
 

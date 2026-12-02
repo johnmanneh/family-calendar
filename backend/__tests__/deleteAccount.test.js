@@ -38,7 +38,8 @@ const token = () => jwt.sign({ id: USER, token_version: 0 }, 'test-secret', { ex
 
 /**
  * Fake DB for one scenario.
- *   families:  [{ id, adults: [ids remaining after the user leaves] }]
+ *   families:  [{ id, adults: [ids remaining after the user leaves], hasAdmin }]
+ *              hasAdmin: another admin/owner adult still remains in the family
  *   children:  ids of managed children linked to the user / their families
  *   orphans:   ids of children left with no family_members row
  */
@@ -60,6 +61,10 @@ function setupDb({ families = [], children = [], orphans = [], failOn = null } =
       const fam = families.find(f => Number(f.id) === Number(params[0]));
       const adults = fam ? fam.adults : [];
       return Promise.resolve({ rows: [{ adults: adults.length, heir: adults[0] ?? null }] });
+    }
+    if (sql.includes("role IN ('admin','owner')")) {
+      const fam = families.find(f => Number(f.id) === Number(params[0]));
+      return Promise.resolve({ rows: fam && fam.hasAdmin ? [{ '?column?': 1 }] : [] });
     }
     if (sql.includes('AS orphan_id')) {
       return Promise.resolve({ rows: orphans.map(id => ({ orphan_id: id })) });
@@ -200,5 +205,52 @@ describe('DELETE /api/auth/account — Cloudinary avatar cleanup', () => {
     setupDb({ families: [{ id: 20, adults: [] }], failOn: 'DELETE FROM families WHERE id' });
     await del();
     expect(deleteAvatar).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /api/auth/account — a kept family never loses its last admin', () => {
+  const promotions = () => calls().filter(c => c.sql.includes("UPDATE family_members SET role = 'admin'"));
+
+  test('kept family whose only admin was the user → earliest-joined remaining adult is promoted', async () => {
+    setupDb({ families: [{ id: 10, adults: [2, 3], hasAdmin: false }], children: [50] });
+    const res = await del();
+    expect(res.status).toBe(200);
+
+    expect(promotions()).toHaveLength(1);
+    const promo = promotions()[0];
+    expect(promo.params.map(Number)).toEqual([10]);
+    expect(promo.sql).toMatch(/ORDER BY fm\.joined_at ASC, fm\.id ASC LIMIT 1/);
+    // Promotion happens after the child is handed over
+    const order = calls().map(c => c.sql);
+    expect(order.findIndex(s => s.includes('UPDATE users SET managed_by = $1')))
+      .toBeLessThan(order.findIndex(s => s.includes("UPDATE family_members SET role = 'admin'")));
+    expect(order).toContain('COMMIT');
+  });
+
+  test('kept family that still has another admin → no promotion', async () => {
+    setupDb({ families: [{ id: 10, adults: [2], hasAdmin: true }] });
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(ran("role IN ('admin','owner')", [10])).toBe(true);
+    expect(promotions()).toHaveLength(0);
+  });
+
+  test('promotion only ever targets a non-managed adult, never a child', async () => {
+    setupDb({ families: [{ id: 10, adults: [2], hasAdmin: false }], children: [50] });
+    await del();
+    const promo = promotions()[0];
+    expect(promo).toBeDefined();
+    expect(promo.sql).toMatch(/JOIN users u ON u\.id = fm\.user_id/);
+    expect(promo.sql).toMatch(/u\.is_managed = false/);
+    // The admin check itself ignores managed children
+    const check = calls().find(c => c.sql.includes("role IN ('admin','owner')"));
+    expect(check.sql).toMatch(/u\.is_managed = false/);
+  });
+
+  test('deleted family (no adults left) → no admin check, no promotion', async () => {
+    setupDb({ families: [{ id: 20, adults: [] }] });
+    await del();
+    expect(ran("role IN ('admin','owner')")).toBe(false);
+    expect(promotions()).toHaveLength(0);
   });
 });

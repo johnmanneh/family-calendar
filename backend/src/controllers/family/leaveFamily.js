@@ -47,7 +47,7 @@ const leaveFamily = async (req, res) => {
       [userId, family_id]
     );
 
-    // Never leave a family without an admin
+    // Never leave a family without an admin — promote an adult, never a managed child
     if (role === 'admin' || role === 'owner') {
       const admins = await client.query(
         `SELECT 1 FROM family_members WHERE family_id = $1 AND role IN ('admin','owner') LIMIT 1`,
@@ -56,7 +56,9 @@ const leaveFamily = async (req, res) => {
       if (admins.rows.length === 0) {
         await client.query(
           `UPDATE family_members SET role = 'admin'
-           WHERE id = (SELECT id FROM family_members WHERE family_id = $1 ORDER BY joined_at ASC, id ASC LIMIT 1)`,
+           WHERE id = (SELECT fm.id FROM family_members fm JOIN users u ON u.id = fm.user_id
+                       WHERE fm.family_id = $1 AND u.is_managed = false
+                       ORDER BY fm.joined_at ASC, fm.id ASC LIMIT 1)`,
           [family_id]
         );
       }
