@@ -20,12 +20,20 @@ ALTER TABLE groups
   FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE;
 
 -- ── family_members: one row per (family, user) ───────────────────────────────
--- Keep the oldest row of each duplicate pair, then enforce uniqueness.
-DELETE FROM family_members fm
- USING family_members keep
- WHERE fm.family_id = keep.family_id
-   AND fm.user_id   = keep.user_id
-   AND fm.id        > keep.id;
+-- Keep one row per duplicate pair — owner first, then admin, then the oldest —
+-- so an admin row is never dropped in favour of an older member row.
+DELETE FROM family_members
+ WHERE id IN (
+   SELECT id FROM (
+     SELECT id,
+            ROW_NUMBER() OVER (
+              PARTITION BY family_id, user_id
+              ORDER BY (CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END), id
+            ) AS rn
+       FROM family_members
+   ) ranked
+   WHERE rn > 1
+ );
 
 ALTER TABLE family_members DROP CONSTRAINT IF EXISTS family_members_family_id_user_id_key;
 ALTER TABLE family_members

@@ -25,6 +25,11 @@ jest.mock('../src/utils/sseClients', () => ({ broadcast: jest.fn(), revokeUser: 
 jest.mock('../src/utils/sendPush', () => jest.fn());
 jest.mock('../src/utils/insertNotification', () => jest.fn());
 jest.mock('../src/utils/notifyUser', () => jest.fn());
+jest.mock('../src/utils/avatarStore', () => ({
+  ...jest.requireActual('../src/utils/avatarStore'),
+  deleteAvatar: jest.fn().mockResolvedValue(undefined),
+}));
+const { deleteAvatar } = require('../src/utils/avatarStore');
 
 const request = require('supertest');
 
@@ -158,5 +163,42 @@ describe('DELETE /api/auth/account — clean slate + empty-family cleanup', () =
     expect(sqls).toContain('ROLLBACK');
     expect(sqls).not.toContain('COMMIT');
     expect(mockClient.release).toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /api/auth/account — Cloudinary avatar cleanup', () => {
+  const avatarIds = () => deleteAvatar.mock.calls.map(([id]) => Number(id));
+
+  test('(a) deletes the departing user\'s avatar', async () => {
+    setupDb({});
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(avatarIds()).toEqual([USER]);
+  });
+
+  test('(b) deletes a removed child\'s avatar but not a reassigned child\'s', async () => {
+    // Family 20 is deleted with child 60; family 10 survives and keeps child 50
+    setupDb({ families: [{ id: 10, adults: [2] }, { id: 20, adults: [] }], children: [50, 60], orphans: [60] });
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(avatarIds()).toEqual(expect.arrayContaining([USER, 60]));
+    expect(avatarIds()).not.toContain(50);
+  });
+
+  test('(c) a Cloudinary failure still returns 200 and keeps the COMMIT', async () => {
+    deleteAvatar.mockRejectedValueOnce(new Error('cloudinary down'));
+    setupDb({ families: [{ id: 20, adults: [] }], children: [60], orphans: [60] });
+    const res = await del();
+    expect(res.status).toBe(200);
+    const sqls = calls().map(c => c.sql);
+    expect(sqls).toContain('COMMIT');
+    expect(sqls).not.toContain('ROLLBACK');
+    expect(deleteAvatar).toHaveBeenCalledTimes(2);
+  });
+
+  test('avatar cleanup is not attempted when the transaction rolls back', async () => {
+    setupDb({ families: [{ id: 20, adults: [] }], failOn: 'DELETE FROM families WHERE id' });
+    await del();
+    expect(deleteAvatar).not.toHaveBeenCalled();
   });
 });

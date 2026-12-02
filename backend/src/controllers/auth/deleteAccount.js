@@ -1,5 +1,6 @@
 const pool = require('../../config/db');
 const { revokeUser } = require('../../utils/sseClients');
+const { deleteAvatar } = require('../../utils/avatarStore');
 const { successResponse, errorResponse } = require('../../utils/response/responseHandlers');
 
 // Remove a family that has no adults left, with everything that lives in it.
@@ -87,6 +88,7 @@ const deleteAccount = async (req, res) => {
     );
 
     // ── Children left with no family at all are deleted ──────────────────────
+    let orphanIds = [];
     if (childIds.length > 0) {
       const { rows: orphanRows } = await client.query(
         `SELECT u.id AS orphan_id
@@ -95,7 +97,7 @@ const deleteAccount = async (req, res) => {
             AND NOT EXISTS (SELECT 1 FROM family_members fm WHERE fm.user_id = u.id)`,
         [childIds]
       );
-      const orphanIds = orphanRows.map(r => Number(r.orphan_id));
+      orphanIds = orphanRows.map(r => Number(r.orphan_id));
 
       if (orphanIds.length > 0) {
         // Clear references without ON DELETE CASCADE before deleting the rows
@@ -136,6 +138,10 @@ const deleteAccount = async (req, res) => {
     // Revoke SSE after the transaction succeeds (outside the transaction —
     // this is an in-process side effect, not a DB write)
     revokeUser(userId);
+
+    // Best-effort Cloudinary cleanup for the user and every deleted child.
+    // The account is already gone, so a failure here must not fail the request.
+    await Promise.allSettled([userId, ...orphanIds].map(id => deleteAvatar(id)));
 
     return successResponse(res, 200, 'Account deleted');
   } catch (error) {
